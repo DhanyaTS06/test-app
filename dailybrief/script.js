@@ -260,7 +260,10 @@ const els = {
   featuredCard: document.getElementById("featuredCard"),
   storiesGrid: document.getElementById("storiesGrid"),
   emptyState: document.getElementById("emptyState"),
+  emptyStateTitle: document.getElementById("emptyStateTitle"),
+  emptyStateText: document.getElementById("emptyStateText"),
   resetFiltersBtn: document.getElementById("resetFiltersBtn"),
+  backToTop: document.getElementById("backToTop"),
   sideSavedCount: document.getElementById("sideSavedCount"),
   savedList: document.getElementById("savedList"),
   savedEmpty: document.getElementById("savedEmpty"),
@@ -375,7 +378,9 @@ function switchView(view, { updateHash = true, scroll = true } = {}) {
   if (view === "dashboard") renderDashboardOverview();
   if (view === "reflection") {
     if (!els.reflectionDate.value) els.reflectionDate.value = getTodayKey();
-    loadReflectionForDate(els.reflectionDate.value);
+    if (els.reflectionDate.value !== reflectionFormDate) {
+      loadReflectionForDate(els.reflectionDate.value);
+    }
   }
   if (view === "diary") renderDiary();
   if (view === "weekly") renderWeeklySummary();
@@ -709,6 +714,21 @@ function renderFeed() {
   gridStories.forEach((story) => els.storiesGrid.appendChild(createStoryCard(story)));
 
   els.emptyState.hidden = filtered.length > 0;
+  if (filtered.length === 0) {
+    if (state.savedOnly && state.savedIds.length === 0) {
+      els.emptyStateTitle.textContent = "No saved stories yet";
+      els.emptyStateText.textContent = "Tap the bookmark icon on any story to keep it for later, or head back to all stories.";
+      els.resetFiltersBtn.textContent = "Browse all stories";
+    } else if (state.savedOnly) {
+      els.emptyStateTitle.textContent = "No saved stories match these filters";
+      els.emptyStateText.textContent = "Your bookmarks may be under another topic or search term. Show all stories to keep browsing.";
+      els.resetFiltersBtn.textContent = "Show all stories";
+    } else {
+      els.emptyStateTitle.textContent = "No stories match";
+      els.emptyStateText.textContent = "Try a different search term, switch topics, or clear your filters.";
+      els.resetFiltersBtn.textContent = "Reset filters";
+    }
+  }
 }
 
 function renderSavedWidget() {
@@ -889,7 +909,11 @@ function renderMoodButtons() {
   });
 }
 
+let reflectionFormDate = "";
+
 function loadReflectionForDate(dateKey) {
+  reflectionFormDate = dateKey;
+  els.reflectionDate.value = dateKey;
   const entry = state.reflections[dateKey];
   state.reflectionMood = entry && entry.mood ? entry.mood : "";
   els.promptWins.value = entry && entry.wins ? entry.wins : "";
@@ -948,10 +972,22 @@ function renderDiary() {
   });
 
   if (!filtered.length) {
+    const box = document.createElement("div");
+    box.className = "diary-no-results";
     const msg = document.createElement("p");
-    msg.className = "side-empty diary-no-results";
-    msg.textContent = "No diary entries match your search.";
-    els.diaryList.appendChild(msg);
+    msg.className = "diary-no-results-text";
+    msg.textContent = `No diary entries match "${els.diarySearch.value.trim()}".`;
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "btn btn-primary btn-sm";
+    clearBtn.textContent = "Clear search";
+    clearBtn.addEventListener("click", () => {
+      els.diarySearch.value = "";
+      renderDiary();
+      els.diarySearch.focus();
+    });
+    box.append(msg, clearBtn);
+    els.diaryList.appendChild(box);
     return;
   }
 
@@ -1411,13 +1447,39 @@ function renderPriorities() {
 }
 
 /* ---------- Events ---------- */
+function enterApp({ focusMain = true } = {}) {
+  els.welcomeScreen.hidden = true;
+  els.appShell.hidden = false;
+  document.body.classList.add("app-started");
+  window.scrollTo(0, 0);
+  if (focusMain) els.mainContent.focus({ preventScroll: true });
+}
+
+function handleLocationChange() {
+  const slug = window.location.hash.replace(/^#/, "");
+  if (slug === "top") return;
+
+  const validSlugs = Object.values(VIEW_SLUGS);
+  if (els.appShell.hidden) {
+    if (validSlugs.includes(slug)) {
+      enterApp({ focusMain: false });
+    } else {
+      return;
+    }
+  }
+
+  const next = viewFromHash();
+  if (next !== state.view) {
+    switchView(next, { updateHash: false, scroll: false });
+  }
+}
+
 function initEvents() {
-  els.startReflectionBtn.addEventListener("click", () => {
-    els.welcomeScreen.hidden = true;
-    els.appShell.hidden = false;
-    document.body.classList.add("app-started");
-    window.scrollTo(0, 0);
-    els.mainContent.focus({ preventScroll: true });
+  els.startReflectionBtn.addEventListener("click", () => enterApp({ focusMain: true }));
+
+  els.backToTop.addEventListener("click", (event) => {
+    event.preventDefault();
+    window.scrollTo({ top: 0, behavior: "smooth" });
   });
 
   els.brandHomeLink.addEventListener("click", (event) => {
@@ -1448,10 +1510,8 @@ function initEvents() {
     document.getElementById("feedSection").scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
-  window.addEventListener("popstate", () => {
-    const next = viewFromHash();
-    if (next !== state.view) switchView(next, { updateHash: false });
-  });
+  window.addEventListener("popstate", handleLocationChange);
+  window.addEventListener("hashchange", handleLocationChange);
 
   els.themeToggle.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
@@ -1570,5 +1630,8 @@ renderPriorities();
 renderDiary();
 renderWeeklySummary();
 switchView(viewFromHash(), { updateHash: false, scroll: false });
+if (Object.values(VIEW_SLUGS).includes(window.location.hash.replace(/^#/, ""))) {
+  enterApp({ focusMain: false });
+}
 initEvents();
 initDateAutoRefresh();

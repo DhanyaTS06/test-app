@@ -2369,6 +2369,11 @@ textarea:focus {
   border-radius: var(--radius);
 }
 
+.diary-no-results-text {
+  margin: 0 0 14px;
+  color: var(--text-muted);
+}
+
 /* Weekly Summary */
 .stat-cards {
   display: grid;
