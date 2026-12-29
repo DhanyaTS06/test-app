@@ -933,7 +933,7 @@ function saveReflection() {
   const note = els.promptNote.value.trim();
 
   if (!wins && !challenges && !note && !state.reflectionMood) {
-    els.reflectionStatus.textContent = "Pick a mood or write a few words before saving.";
+    els.reflectionStatus.textContent = "Answer at least one question before saving.";
     return;
   }
 
@@ -951,7 +951,7 @@ function getSortedReflections() {
 }
 
 function getEntrySnippet(entry, maxLength = 150) {
-  const firstText = entry.wins || entry.note || entry.challenges || "";
+  const firstText = entry.wins || entry.challenges || entry.note || "";
   if (firstText.length <= maxLength) return firstText;
   return firstText.slice(0, maxLength).trim() + "…";
 }
@@ -1018,9 +1018,9 @@ function renderDiary() {
 
     if (isOpen) {
       [
-        ["What went well", entry.wins],
-        ["What felt challenging", entry.challenges],
-        ["A gentle note", entry.note]
+        ["What went well today?", entry.wins],
+        ["What did not go well?", entry.challenges],
+        ["What can I improve tomorrow?", entry.note]
       ].forEach(([label, text]) => {
         if (!text) return;
         const block = document.createElement("div");
@@ -1223,22 +1223,21 @@ function renderDashboardOverview() {
   renderDateAndGreeting(now);
   els.dashHeroReflectBtn.textContent = todayEntry ? "Edit today's reflection" : "Write today's reflection";
 
-  // Reflection progress: mood + 3 prompts (4 parts)
+  // Reflection progress: the 3 daily reflection questions
   const parts = todayEntry
     ? [
-        Boolean(todayEntry.mood),
         Boolean(todayEntry.wins && todayEntry.wins.trim()),
         Boolean(todayEntry.challenges && todayEntry.challenges.trim()),
         Boolean(todayEntry.note && todayEntry.note.trim())
       ]
-    : [false, false, false, false];
+    : [false, false, false];
   const filledCount = parts.filter(Boolean).length;
   const percent = Math.round((filledCount / parts.length) * 100);
 
   els.dashReflectionPercent.textContent = `${percent}%`;
   els.dashReflectionParts.textContent = todayEntry
-    ? `${filledCount} of ${parts.length} parts complete today`
-    : "Mood + 3 gentle prompts";
+    ? `${filledCount} of ${parts.length} questions answered`
+    : "3 reflection questions";
   els.dashReflectionFill.style.width = `${percent}%`;
   els.dashReflectionBar.setAttribute("aria-valuenow", String(percent));
 

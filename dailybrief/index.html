@@ -165,7 +165,7 @@
             </div>
             <div class="dash-big-row">
               <strong class="dash-big-value" id="dashReflectionPercent">0%</strong>
-              <span class="dash-big-caption" id="dashReflectionParts">Mood + 3 gentle prompts</span>
+              <span class="dash-big-caption" id="dashReflectionParts">3 reflection questions</span>
             </div>
             <div class="progress-track" role="progressbar" id="dashReflectionBar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Today's reflection progress">
               <div class="progress-fill" id="dashReflectionFill"></div>
@@ -331,7 +331,7 @@
         <div class="view-header">
           <p class="view-eyebrow">Daily Reflection</p>
           <h2 id="reflectionTitle">Pause, breathe, and reflect.</h2>
-          <p class="view-subtitle">A few honest lines are enough. Your saved reflections appear in My Diary and Weekly Summary.</p>
+          <p class="view-subtitle">Three simple questions to close your day with clarity. Your saved reflections appear in My Diary and Weekly Summary.</p>
         </div>
 
         <div class="reflection-layout">
@@ -343,24 +343,35 @@
               </label>
             </div>
 
-            <div class="field-group">
-              <span class="field-label" id="moodLabel">How are you feeling tonight?</span>
+            <div class="field-group mood-field">
+              <span class="field-label" id="moodLabel">Tonight's mood <span class="optional-tag">(optional)</span></span>
               <div class="mood-grid" id="moodGroup" role="group" aria-labelledby="moodLabel"></div>
             </div>
 
-            <div class="field-group">
-              <label class="field-label" for="promptWins">What went well today?</label>
-              <textarea id="promptWins" rows="3" placeholder="A small win, a kind moment, or something you're grateful for..."></textarea>
-            </div>
+            <div class="reflection-questions">
+              <div class="field-group question-card">
+                <label class="field-label question-label" for="promptWins">
+                  <span class="question-num" aria-hidden="true">1</span>
+                  <span>What went well today?</span>
+                </label>
+                <textarea id="promptWins" rows="3" maxlength="2000" placeholder="A small win, a kind moment, or something you're grateful for..."></textarea>
+              </div>
 
-            <div class="field-group">
-              <label class="field-label" for="promptChallenges">What felt challenging?</label>
-              <textarea id="promptChallenges" rows="3" placeholder="Anything heavy you'd like to set down for tonight..."></textarea>
-            </div>
+              <div class="field-group question-card">
+                <label class="field-label question-label" for="promptChallenges">
+                  <span class="question-num" aria-hidden="true">2</span>
+                  <span>What did not go well?</span>
+                </label>
+                <textarea id="promptChallenges" rows="3" maxlength="2000" placeholder="What felt frustrating, difficult, or didn't go as planned..."></textarea>
+              </div>
 
-            <div class="field-group">
-              <label class="field-label" for="promptNote">A gentle note to yourself</label>
-              <textarea id="promptNote" rows="3" placeholder="Words of encouragement or something to remember..."></textarea>
+              <div class="field-group question-card">
+                <label class="field-label question-label" for="promptNote">
+                  <span class="question-num" aria-hidden="true">3</span>
+                  <span>What can I improve tomorrow?</span>
+                </label>
+                <textarea id="promptNote" rows="3" maxlength="2000" placeholder="One small thing you'd like to do differently or focus on tomorrow..."></textarea>
+              </div>
             </div>
 
             <div class="form-actions">
@@ -375,9 +386,9 @@
               <h3>A gentle approach</h3>
             </div>
             <ul class="tip-list">
-              <li><strong>Keep it short.</strong> Three bullet points count just as much as long paragraphs.</li>
+              <li><strong>Keep it short.</strong> Even a single sentence for each question is enough.</li>
               <li><strong>Be honest, not perfect.</strong> This space is only for you — everything stays in your browser.</li>
-              <li><strong>Look back kindly.</strong> Revisit entries anytime in My Diary, or edit past days by changing the date.</li>
+              <li><strong>Carry it forward.</strong> Turn your third answer into a gentle intention in Tomorrow's Priorities.</li>
             </ul>
           </aside>
         </div>
