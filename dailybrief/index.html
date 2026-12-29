@@ -563,6 +563,50 @@
           <div class="weekly-day-grid" id="weeklyDayGrid" role="list" aria-label="Reflections by day"></div>
         </div>
 
+        <section class="view-card weekly-analysis-card" id="weeklyAnalysisCard" aria-labelledby="weeklyAnalysisTitle">
+          <div class="side-card-head weekly-analysis-head">
+            <div>
+              <div class="dash-title-group">
+                <span class="weekly-accent-dot weekly-dot-blocker" aria-hidden="true"></span>
+                <h3 id="weeklyAnalysisTitle">Recurring challenges &amp; blockers</h3>
+              </div>
+              <p class="weekly-card-desc weekly-analysis-sub" id="weeklyAnalysisSummary">Keyword analysis of your saved reflection answers for this week.</p>
+            </div>
+            <span class="count-pill weekly-analysis-pill" id="weeklyRecurringCount">0 recurring</span>
+          </div>
+
+          <div class="weekly-analysis-body" id="weeklyAnalysisBody">
+            <div class="weekly-pattern-group" id="weeklyRecurringSection">
+              <div class="weekly-pattern-head">
+                <span class="weekly-theme-label">Recurring this week (2+ days)</span>
+                <button type="button" class="text-btn weekly-clear-cat" id="weeklyClearCategoryBtn" hidden>Show all matches</button>
+              </div>
+              <div class="weekly-category-grid" id="weeklyRecurringCategories"></div>
+            </div>
+
+            <div class="weekly-pattern-group" id="weeklyOnceSection" hidden>
+              <span class="weekly-theme-label">Mentioned once this week</span>
+              <div class="weekly-category-chips" id="weeklyOnceCategories"></div>
+            </div>
+
+            <div class="weekly-match-results" id="weeklyMatchResults" hidden>
+              <div class="weekly-pattern-head">
+                <span class="weekly-theme-label" id="weeklyMatchHeading">Matched saved answers</span>
+                <span class="weekly-match-count" id="weeklyMatchCount"></span>
+              </div>
+              <div class="weekly-insight-list" id="weeklyMatchList"></div>
+            </div>
+          </div>
+
+          <p class="weekly-insight-empty weekly-analysis-empty" id="weeklyAnalysisEmpty" hidden></p>
+
+          <details class="weekly-keywords-details">
+            <summary>How keyword matching works</summary>
+            <p class="weekly-keywords-note">Scans your real saved answers from <strong>“What did not go well?”</strong> and <strong>“What can I improve tomorrow?”</strong> for the selected week using case-insensitive whole-word matching. No sample or estimated data is used.</p>
+            <ul class="weekly-keywords-list" id="weeklyKeywordsList"></ul>
+          </details>
+        </section>
+
         <div class="weekly-insights-grid">
           <article class="view-card weekly-insight-card weekly-card-challenges" id="weeklyChallengesCard" aria-labelledby="weeklyChallengesTitle">
             <div class="side-card-head weekly-card-head">

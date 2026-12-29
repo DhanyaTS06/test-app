@@ -312,6 +312,7 @@ const state = {
   diaryQuickFilter: "",
   pendingDeleteDate: "",
   weeklyOffset: 0,
+  weeklySelectedCategory: "",
   expandedDiary: new Set(),
   priorities: loadPriorities()
 };
@@ -436,6 +437,20 @@ const els = {
   weeklyCompletionBar: document.getElementById("weeklyCompletionBar"),
   weeklyCompletionFill: document.getElementById("weeklyCompletionFill"),
   weeklyDayGrid: document.getElementById("weeklyDayGrid"),
+  weeklyAnalysisSummary: document.getElementById("weeklyAnalysisSummary"),
+  weeklyRecurringCount: document.getElementById("weeklyRecurringCount"),
+  weeklyAnalysisBody: document.getElementById("weeklyAnalysisBody"),
+  weeklyRecurringSection: document.getElementById("weeklyRecurringSection"),
+  weeklyClearCategoryBtn: document.getElementById("weeklyClearCategoryBtn"),
+  weeklyRecurringCategories: document.getElementById("weeklyRecurringCategories"),
+  weeklyOnceSection: document.getElementById("weeklyOnceSection"),
+  weeklyOnceCategories: document.getElementById("weeklyOnceCategories"),
+  weeklyMatchResults: document.getElementById("weeklyMatchResults"),
+  weeklyMatchHeading: document.getElementById("weeklyMatchHeading"),
+  weeklyMatchCount: document.getElementById("weeklyMatchCount"),
+  weeklyMatchList: document.getElementById("weeklyMatchList"),
+  weeklyAnalysisEmpty: document.getElementById("weeklyAnalysisEmpty"),
+  weeklyKeywordsList: document.getElementById("weeklyKeywordsList"),
   weeklyChallengesCount: document.getElementById("weeklyChallengesCount"),
   weeklyChallengeThemes: document.getElementById("weeklyChallengeThemes"),
   weeklyChallengeThemesNote: document.getElementById("weeklyChallengeThemesNote"),
@@ -2153,7 +2168,475 @@ function renderThemeChips(container, noteEl, themes, { variant, entryCount, none
   }
 }
 
-function renderInsightEntriesList(container, emptyEl, entries, fieldName, { variant }) {
+const CHALLENGE_KEYWORD_GROUPS = [
+  {
+    id: "blockers",
+    label: "Blockers & delays",
+    isBlocker: true,
+    keywords: [
+      "blocked", "blocker", "blockers", "stuck", "waiting", "on hold",
+      "delayed", "delay", "delays", "dependency", "dependencies", "pending",
+      "stalled", "unable", "cannot", "couldn't", "couldnt", "bottleneck"
+    ]
+  },
+  {
+    id: "time",
+    label: "Time & deadlines",
+    isBlocker: false,
+    keywords: [
+      "deadline", "deadlines", "late", "rushed", "rush", "behind",
+      "behind schedule", "overrun", "schedule", "missed", "out of time",
+      "overdue", "ran out of time"
+    ]
+  },
+  {
+    id: "focus",
+    label: "Focus & distractions",
+    isBlocker: false,
+    keywords: [
+      "focus", "unfocused", "distracted", "distraction", "distractions",
+      "interrupted", "interruption", "interruptions", "procrastinate",
+      "procrastinated", "procrastinating", "procrastination", "multitasking",
+      "scattered", "notification", "notifications", "phone", "social media"
+    ]
+  },
+  {
+    id: "meetings",
+    label: "Meetings & communication",
+    isBlocker: false,
+    keywords: [
+      "meeting", "meetings", "call", "calls", "email", "emails", "message",
+      "messages", "communication", "miscommunication", "unclear", "confusion",
+      "handoff", "feedback", "alignment"
+    ]
+  },
+  {
+    id: "energy",
+    label: "Energy & sleep",
+    isBlocker: false,
+    keywords: [
+      "tired", "exhausted", "fatigue", "fatigued", "sleep", "slept",
+      "insomnia", "burnout", "burned out", "drained", "low energy",
+      "headache", "sick", "unwell", "restless"
+    ]
+  },
+  {
+    id: "stress",
+    label: "Stress & overwhelm",
+    isBlocker: false,
+    keywords: [
+      "stress", "stressed", "stressful", "anxious", "anxiety", "overwhelmed",
+      "overwhelming", "pressure", "frustrated", "frustrating", "frustration",
+      "worried", "worry", "upset", "tense", "panic"
+    ]
+  },
+  {
+    id: "workload",
+    label: "Workload & priorities",
+    isBlocker: false,
+    keywords: [
+      "workload", "overloaded", "overload", "backlog", "too much",
+      "unplanned", "urgent", "interrupt", "scope", "overcommitted", "juggling"
+    ]
+  },
+  {
+    id: "technical",
+    label: "Technical & tool issues",
+    isBlocker: true,
+    keywords: [
+      "bug", "bugs", "error", "errors", "crash", "crashed", "broken",
+      "failed", "failing", "failure", "issue", "issues", "outage",
+      "internet", "wifi", "slow", "lag", "freeze", "laptop", "system"
+    ]
+  }
+];
+
+const CHALLENGE_SOURCE_FIELDS = [
+  { key: "challenges", label: "What did not go well?" },
+  { key: "note", label: "Tomorrow's improvement" }
+];
+
+function escapeRegExp(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function findMatchedKeywords(text, keywords) {
+  const source = String(text || "");
+  if (!source.trim()) return [];
+  const lower = source.toLowerCase();
+  const matched = [];
+  const seen = new Set();
+
+  keywords.forEach((kw) => {
+    const pattern = new RegExp(`${escapeRegExp(kw)}(?=$|[^a-z0-9])`, "gi");
+    let hit;
+    while ((hit = pattern.exec(lower)) !== null) {
+      const idx = hit.index;
+      const beforeOk = idx === 0 || !/[a-z0-9]/i.test(lower[idx - 1]);
+      if (beforeOk && !seen.has(kw)) {
+        seen.add(kw);
+        matched.push(kw);
+        break;
+      }
+      if (pattern.lastIndex === hit.index) pattern.lastIndex += 1;
+    }
+  });
+
+  return matched;
+}
+
+function analyzeWeeklyChallengesAndBlockers(entries) {
+  const groupResults = CHALLENGE_KEYWORD_GROUPS.map((group) => ({
+    ...group,
+    matchedDates: new Set(),
+    keywordDays: new Map(),
+    matches: []
+  }));
+
+  const entryHighlights = new Map();
+  let analyzedAnswers = 0;
+
+  entries.forEach((entry) => {
+    CHALLENGE_SOURCE_FIELDS.forEach((field) => {
+      const text = String(entry[field.key] || "").trim();
+      if (!text) return;
+      analyzedAnswers += 1;
+
+      groupResults.forEach((group) => {
+        const keywords = findMatchedKeywords(text, group.keywords);
+        if (!keywords.length) return;
+
+        group.matchedDates.add(entry.date);
+        keywords.forEach((kw) => {
+          let dateSet = group.keywordDays.get(kw);
+          if (!dateSet) {
+            dateSet = new Set();
+            group.keywordDays.set(kw, dateSet);
+          }
+          dateSet.add(entry.date);
+        });
+
+        group.matches.push({
+          date: entry.date,
+          mood: entry.mood,
+          fieldKey: field.key,
+          fieldLabel: field.label,
+          text,
+          keywords,
+          isBlocker: group.isBlocker
+        });
+
+        const mapKey = `${entry.date}::${field.key}`;
+        let rules = entryHighlights.get(mapKey);
+        if (!rules) {
+          rules = new Map();
+          entryHighlights.set(mapKey, rules);
+        }
+        keywords.forEach((kw) => {
+          rules.set(kw, Boolean(rules.get(kw) || group.isBlocker));
+        });
+      });
+    });
+  });
+
+  const activeGroups = groupResults
+    .filter((g) => g.matchedDates.size > 0)
+    .map((g) => ({
+      id: g.id,
+      label: g.label,
+      isBlocker: g.isBlocker,
+      dayCount: g.matchedDates.size,
+      dates: Array.from(g.matchedDates).sort((a, b) => b.localeCompare(a)),
+      topKeywords: Array.from(g.keywordDays.entries())
+        .map(([keyword, dateSet]) => ({ keyword, count: dateSet.size }))
+        .sort((a, b) => b.count - a.count || a.keyword.localeCompare(b.keyword)),
+      matches: g.matches.sort((a, b) => b.date.localeCompare(a.date))
+    }))
+    .sort((a, b) => b.dayCount - a.dayCount || Number(b.isBlocker) - Number(a.isBlocker) || a.label.localeCompare(b.label));
+
+  const recurring = activeGroups.filter((g) => g.dayCount >= 2);
+  const once = activeGroups.filter((g) => g.dayCount === 1);
+  const blockerDays = new Set();
+  activeGroups.filter((g) => g.isBlocker).forEach((g) => g.dates.forEach((d) => blockerDays.add(d)));
+
+  return {
+    entryCount: entries.length,
+    analyzedAnswers,
+    activeGroups,
+    recurring,
+    once,
+    blockerDayCount: blockerDays.size,
+    entryHighlights
+  };
+}
+
+function appendHighlightedText(container, text, keywordMap) {
+  const source = String(text || "");
+  if (!keywordMap || keywordMap.size === 0) {
+    container.textContent = source;
+    return;
+  }
+
+  const terms = Array.from(keywordMap.keys()).sort((a, b) => b.length - a.length);
+  const pattern = new RegExp(`(${terms.map(escapeRegExp).join("|")})(?=$|[^a-z0-9])`, "gi");
+  let cursor = 0;
+  let match;
+
+  while ((match = pattern.exec(source)) !== null) {
+    const start = match.index;
+    const matchedText = match[0];
+    const beforeOk = start === 0 || !/[a-z0-9]/i.test(source[start - 1]);
+    if (!beforeOk) {
+      pattern.lastIndex = start + 1;
+      continue;
+    }
+
+    if (start > cursor) {
+      container.appendChild(document.createTextNode(source.slice(cursor, start)));
+    }
+
+    const mark = document.createElement("mark");
+    const isBlocker = Boolean(keywordMap.get(matchedText.toLowerCase()));
+    mark.className = isBlocker ? "kw-mark kw-mark-blocker" : "kw-mark kw-mark-challenge";
+    mark.textContent = matchedText;
+    container.appendChild(mark);
+    cursor = start + matchedText.length;
+  }
+
+  if (cursor < source.length) {
+    container.appendChild(document.createTextNode(source.slice(cursor)));
+  }
+}
+
+function renderWeeklyKeywordLegend() {
+  if (!els.weeklyKeywordsList || els.weeklyKeywordsList.childElementCount > 0) return;
+  CHALLENGE_KEYWORD_GROUPS.forEach((group) => {
+    const li = document.createElement("li");
+    const label = document.createElement("strong");
+    label.textContent = `${group.label}: `;
+    const list = document.createElement("span");
+    list.textContent = group.keywords.join(", ");
+    li.append(label, list);
+    els.weeklyKeywordsList.appendChild(li);
+  });
+}
+
+function renderWeeklyChallengeAnalysis(weekEntries) {
+  renderWeeklyKeywordLegend();
+  const analysis = analyzeWeeklyChallengesAndBlockers(weekEntries);
+
+  // Clear stale category filter if it no longer matches the active week
+  if (
+    state.weeklySelectedCategory &&
+    !analysis.activeGroups.some((g) => g.id === state.weeklySelectedCategory)
+  ) {
+    state.weeklySelectedCategory = "";
+  }
+
+  if (els.weeklyRecurringCount) {
+    els.weeklyRecurringCount.textContent = `${analysis.recurring.length} recurring`;
+    els.weeklyRecurringCount.classList.toggle("has-recurring", analysis.recurring.length > 0);
+  }
+
+  if (els.weeklyAnalysisSummary) {
+    if (analysis.entryCount === 0) {
+      els.weeklyAnalysisSummary.textContent =
+        "No saved reflections for this 7-day window yet — real entries will be analyzed here automatically.";
+    } else if (analysis.activeGroups.length === 0) {
+      els.weeklyAnalysisSummary.textContent =
+        `Analyzed ${analysis.entryCount} saved ${analysis.entryCount === 1 ? "reflection" : "reflections"} (${analysis.analyzedAnswers} answers) — no challenge or blocker keywords matched.`;
+    } else {
+      const blockerText =
+        analysis.blockerDayCount > 0
+          ? ` · blocker terms on ${analysis.blockerDayCount} ${analysis.blockerDayCount === 1 ? "day" : "days"}`
+          : "";
+      els.weeklyAnalysisSummary.textContent =
+        `Analyzed ${analysis.entryCount} saved ${analysis.entryCount === 1 ? "reflection" : "reflections"}: ${analysis.recurring.length} recurring pattern${analysis.recurring.length === 1 ? "" : "s"}${blockerText}.`;
+    }
+  }
+
+  const hasMatches = analysis.activeGroups.length > 0;
+  if (els.weeklyAnalysisBody) els.weeklyAnalysisBody.hidden = !hasMatches;
+  if (els.weeklyAnalysisEmpty) {
+    els.weeklyAnalysisEmpty.hidden = hasMatches;
+    if (!hasMatches) {
+      els.weeklyAnalysisEmpty.textContent =
+        analysis.entryCount === 0
+          ? "Nothing to analyze yet for this week. Save a daily reflection to detect recurring challenges and blockers from your own entries."
+          : "No challenge or blocker keywords matched your saved answers this week. Try reviewing the raw entries in Common challenges below.";
+    }
+  }
+
+  if (hasMatches) {
+    // Recurring (2+ days)
+    els.weeklyRecurringCategories.innerHTML = "";
+    if (analysis.recurring.length === 0) {
+      els.weeklyRecurringSection.hidden = false;
+      const noneMsg = document.createElement("p");
+      noneMsg.className = "weekly-theme-note";
+      noneMsg.textContent =
+        analysis.entryCount < 2
+          ? "Save reflections on at least 2 days in this week to spot recurring challenges or blockers."
+          : "No challenge or blocker category repeated across 2+ days this week. Single-day matches are listed below.";
+      els.weeklyRecurringCategories.appendChild(noneMsg);
+    } else {
+      els.weeklyRecurringSection.hidden = false;
+      analysis.recurring.forEach((group) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const isSelected = state.weeklySelectedCategory === group.id;
+        btn.className = `weekly-cat-card${group.isBlocker ? " is-blocker" : ""}${isSelected ? " is-selected" : ""}`;
+        btn.setAttribute("aria-pressed", String(isSelected));
+
+        const top = document.createElement("div");
+        top.className = "weekly-cat-top";
+
+        const title = document.createElement("span");
+        title.className = "weekly-cat-title";
+        title.textContent = group.label;
+
+        const badge = document.createElement("span");
+        badge.className = `weekly-cat-badge${group.isBlocker ? " badge-blocker" : ""}`;
+        badge.textContent = `${group.isBlocker ? "Blocker · " : ""}${group.dayCount} days`;
+
+        top.append(title, badge);
+
+        const kwRow = document.createElement("span");
+        kwRow.className = "weekly-cat-keywords";
+        kwRow.textContent = `Matched: ${group.topKeywords.slice(0, 4).map((k) => `${k.keyword} (${k.count}d)`).join(", ")}`;
+
+        const datesRow = document.createElement("span");
+        datesRow.className = "weekly-cat-dates";
+        datesRow.textContent = group.dates.map((d) => formatDisplayDate(d, { weekday: "short", month: "short", day: "numeric" })).join(" · ");
+
+        btn.append(top, kwRow, datesRow);
+        btn.addEventListener("click", () => {
+          state.weeklySelectedCategory = state.weeklySelectedCategory === group.id ? "" : group.id;
+          renderWeeklySummary();
+        });
+        els.weeklyRecurringCategories.appendChild(btn);
+      });
+    }
+
+    // Mentioned once
+    els.weeklyOnceCategories.innerHTML = "";
+    els.weeklyOnceSection.hidden = analysis.once.length === 0;
+    analysis.once.forEach((group) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      const isSelected = state.weeklySelectedCategory === group.id;
+      chip.className = `weekly-theme-chip ${group.isBlocker ? "weekly-theme-blocker" : "weekly-theme-challenge"}${isSelected ? " is-selected" : ""}`;
+      chip.setAttribute("aria-pressed", String(isSelected));
+
+      const label = document.createElement("span");
+      label.textContent = group.label;
+
+      const count = document.createElement("span");
+      count.className = "weekly-theme-count";
+      count.textContent = group.isBlocker ? "blocker · 1d" : "1d";
+
+      chip.append(label, count);
+      chip.addEventListener("click", () => {
+        state.weeklySelectedCategory = state.weeklySelectedCategory === group.id ? "" : group.id;
+        renderWeeklySummary();
+      });
+      els.weeklyOnceCategories.appendChild(chip);
+    });
+
+    if (els.weeklyClearCategoryBtn) {
+      els.weeklyClearCategoryBtn.hidden = !state.weeklySelectedCategory;
+    }
+
+    // Matched excerpts list
+    const selectedGroup = state.weeklySelectedCategory
+      ? analysis.activeGroups.find((g) => g.id === state.weeklySelectedCategory)
+      : null;
+
+    let displayMatches = [];
+    if (selectedGroup) {
+      displayMatches = selectedGroup.matches;
+      els.weeklyMatchHeading.textContent = `${selectedGroup.label} — matched answers`;
+    } else {
+      // Show unique (date, field) matches from recurring categories first, or all blockers if none recurring
+      const seen = new Set();
+      const sourceGroups = analysis.recurring.length > 0 ? analysis.recurring : analysis.activeGroups;
+      sourceGroups.forEach((group) => {
+        group.matches.forEach((m) => {
+          const key = `${m.date}::${m.fieldKey}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            displayMatches.push(m);
+          }
+        });
+      });
+      displayMatches.sort((a, b) => b.date.localeCompare(a.date));
+      els.weeklyMatchHeading.textContent =
+        analysis.recurring.length > 0
+          ? "Saved answers with recurring challenges & blockers"
+          : "Saved answers matching challenge or blocker keywords";
+    }
+
+    els.weeklyMatchCount.textContent = `${displayMatches.length} ${displayMatches.length === 1 ? "excerpt" : "excerpts"}`;
+    els.weeklyMatchResults.hidden = displayMatches.length === 0;
+    els.weeklyMatchList.innerHTML = "";
+
+    displayMatches.forEach((match) => {
+      const ruleMap = analysis.entryHighlights.get(`${match.date}::${match.fieldKey}`) || new Map();
+      const hasBlockerTerm = Array.from(ruleMap.values()).some(Boolean);
+
+      const item = document.createElement("div");
+      item.className = `weekly-insight-item ${hasBlockerTerm ? "weekly-item-blocker" : "weekly-item-challenge"}`;
+
+      const top = document.createElement("div");
+      top.className = "weekly-insight-top";
+
+      const metaWrap = document.createElement("div");
+      metaWrap.className = "weekly-match-meta-wrap";
+
+      const meta = document.createElement("span");
+      meta.className = "weekly-insight-meta";
+      const m = findMood(match.mood);
+      meta.textContent = `${formatDisplayDate(match.date, { weekday: "short", month: "short", day: "numeric" })}${m ? " · " + m.emoji + " " + m.label : ""}`;
+
+      const fieldTag = document.createElement("span");
+      fieldTag.className = "weekly-field-tag";
+      fieldTag.textContent = match.fieldLabel;
+
+      metaWrap.append(meta, fieldTag);
+
+      const actions = document.createElement("div");
+      actions.className = "weekly-insight-actions";
+
+      const openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.className = "weekly-inline-btn";
+      openBtn.textContent = "Open";
+      openBtn.addEventListener("click", () => openDiaryEntry(match.date));
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "weekly-inline-btn";
+      editBtn.textContent = "Edit";
+      editBtn.addEventListener("click", () => openReflectionForEditing(match.date));
+
+      actions.append(openBtn, editBtn);
+      top.append(metaWrap, actions);
+
+      const text = document.createElement("p");
+      text.className = "weekly-insight-text";
+      appendHighlightedText(text, match.text, ruleMap);
+
+      item.append(top, text);
+      els.weeklyMatchList.appendChild(item);
+    });
+  } else if (els.weeklyClearCategoryBtn) {
+    els.weeklyClearCategoryBtn.hidden = true;
+  }
+
+  return analysis;
+}
+
+function renderInsightEntriesList(container, emptyEl, entries, fieldName, { variant, highlightMap = null }) {
   const withText = entries.filter((entry) => entry[fieldName] && entry[fieldName].trim());
   container.innerHTML = "";
   emptyEl.hidden = withText.length > 0;
@@ -2192,7 +2675,8 @@ function renderInsightEntriesList(container, emptyEl, entries, fieldName, { vari
 
     const text = document.createElement("p");
     text.className = "weekly-insight-text";
-    text.textContent = entry[fieldName].trim();
+    const entryRules = highlightMap ? highlightMap.get(`${entry.date}::${fieldName}`) : null;
+    appendHighlightedText(text, entry[fieldName].trim(), entryRules);
 
     item.append(top, text);
     container.appendChild(item);
@@ -2300,6 +2784,9 @@ function renderWeeklySummary() {
     });
   }
 
+  // Keyword analysis of recurring challenges & blockers from saved entries
+  const challengeAnalysis = renderWeeklyChallengeAnalysis(weekEntries);
+
   // Common challenges & positive achievements from saved entries
   const challengeEntries = weekEntries.filter((entry) => entry.challenges && entry.challenges.trim());
   const challengeThemes = extractRecurringThemes(challengeEntries, "challenges");
@@ -2314,7 +2801,8 @@ function renderWeeklySummary() {
     noRepeatText: "No repeating challenge keywords this week — each hurdle below was unique."
   });
   renderInsightEntriesList(els.weeklyChallengesList, els.weeklyChallengesEmpty, challengeEntries, "challenges", {
-    variant: "challenge"
+    variant: "challenge",
+    highlightMap: challengeAnalysis.entryHighlights
   });
 
   const achievementEntries = weekEntries.filter((entry) => entry.wins && entry.wins.trim());
@@ -2858,15 +3346,23 @@ function initEvents() {
 
   // Weekly events
   els.weeklyStartBtn.addEventListener("click", () => switchView("reflection"));
+  if (els.weeklyClearCategoryBtn) {
+    els.weeklyClearCategoryBtn.addEventListener("click", () => {
+      state.weeklySelectedCategory = "";
+      renderWeeklySummary();
+    });
+  }
   if (els.weeklyPrevBtn) {
     els.weeklyPrevBtn.addEventListener("click", () => {
       state.weeklyOffset += 1;
+      state.weeklySelectedCategory = "";
       renderWeeklySummary();
     });
   }
   if (els.weeklyThisBtn) {
     els.weeklyThisBtn.addEventListener("click", () => {
       state.weeklyOffset = 0;
+      state.weeklySelectedCategory = "";
       renderWeeklySummary();
     });
   }
@@ -2874,6 +3370,7 @@ function initEvents() {
     els.weeklyNextBtn.addEventListener("click", () => {
       if (state.weeklyOffset > 0) {
         state.weeklyOffset -= 1;
+        state.weeklySelectedCategory = "";
         renderWeeklySummary();
       }
     });

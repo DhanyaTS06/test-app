@@ -3184,6 +3184,308 @@ textarea.is-invalid:focus {
   align-items: start;
 }
 
+.weekly-analysis-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.weekly-analysis-head {
+  align-items: flex-start;
+  margin-bottom: 0;
+}
+
+.weekly-analysis-sub {
+  margin-top: 4px;
+}
+
+.weekly-analysis-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.weekly-analysis-pill.has-recurring {
+  background: rgba(220, 38, 38, 0.1);
+  color: #b91c1c;
+  border: 1px solid rgba(220, 38, 38, 0.25);
+}
+
+[data-theme="dark"] .weekly-analysis-pill.has-recurring {
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.32);
+}
+
+.weekly-dot-blocker {
+  background: #dc2626;
+}
+
+[data-theme="dark"] .weekly-dot-blocker {
+  background: #f87171;
+}
+
+.weekly-analysis-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.weekly-pattern-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.weekly-pattern-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.weekly-pattern-head .weekly-theme-label {
+  margin-bottom: 0;
+}
+
+.weekly-clear-cat {
+  font-size: 0.78rem;
+  padding: 4px 10px;
+}
+
+.weekly-category-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.weekly-cat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  padding: 14px;
+  text-align: left;
+  border: 1px solid rgba(217, 119, 6, 0.28);
+  border-left: 3px solid #d97706;
+  border-radius: 14px;
+  background: rgba(217, 119, 6, 0.06);
+  color: var(--text);
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.weekly-cat-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(217, 119, 6, 0.55);
+}
+
+.weekly-cat-card.is-blocker {
+  border-color: rgba(220, 38, 38, 0.3);
+  border-left-color: #dc2626;
+  background: rgba(220, 38, 38, 0.06);
+}
+
+.weekly-cat-card.is-blocker:hover {
+  border-color: rgba(220, 38, 38, 0.55);
+}
+
+.weekly-cat-card.is-selected {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+[data-theme="dark"] .weekly-cat-card {
+  border-color: rgba(251, 191, 36, 0.28);
+  border-left-color: #fbbf24;
+  background: rgba(251, 191, 36, 0.08);
+}
+
+[data-theme="dark"] .weekly-cat-card.is-blocker {
+  border-color: rgba(248, 113, 113, 0.32);
+  border-left-color: #f87171;
+  background: rgba(248, 113, 113, 0.1);
+}
+
+.weekly-cat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.weekly-cat-title {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.weekly-cat-badge {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(217, 119, 6, 0.14);
+  color: #92400e;
+  white-space: nowrap;
+}
+
+.weekly-cat-badge.badge-blocker {
+  background: rgba(220, 38, 38, 0.14);
+  color: #991b1b;
+}
+
+[data-theme="dark"] .weekly-cat-badge {
+  background: rgba(251, 191, 36, 0.2);
+  color: #fde68a;
+}
+
+[data-theme="dark"] .weekly-cat-badge.badge-blocker {
+  background: rgba(248, 113, 113, 0.22);
+  color: #fecaca;
+}
+
+.weekly-cat-keywords {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.weekly-cat-dates {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.weekly-category-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.weekly-category-chips .weekly-theme-chip {
+  cursor: pointer;
+}
+
+.weekly-category-chips .weekly-theme-chip.is-selected {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.weekly-theme-blocker {
+  background: rgba(220, 38, 38, 0.1);
+  border-color: rgba(220, 38, 38, 0.26);
+  color: #991b1b;
+}
+
+[data-theme="dark"] .weekly-theme-blocker {
+  background: rgba(248, 113, 113, 0.14);
+  border-color: rgba(248, 113, 113, 0.32);
+  color: #fecaca;
+}
+
+.weekly-match-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.weekly-match-count {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.weekly-match-meta-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.weekly-field-tag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border-soft);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.weekly-item-blocker {
+  border-left-color: #dc2626;
+}
+
+[data-theme="dark"] .weekly-item-blocker {
+  border-left-color: #f87171;
+}
+
+.kw-mark {
+  padding: 0 3px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.kw-mark-challenge {
+  background: rgba(217, 119, 6, 0.18);
+  color: #92400e;
+}
+
+[data-theme="dark"] .kw-mark-challenge {
+  background: rgba(251, 191, 36, 0.22);
+  color: #fde68a;
+}
+
+.kw-mark-blocker {
+  background: rgba(220, 38, 38, 0.18);
+  color: #991b1b;
+}
+
+[data-theme="dark"] .kw-mark-blocker {
+  background: rgba(248, 113, 113, 0.24);
+  color: #fecaca;
+}
+
+.weekly-analysis-empty {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-muted);
+  border: 1px dashed var(--border);
+}
+
+.weekly-keywords-details {
+  border-top: 1px solid var(--border-soft);
+  padding-top: 12px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.weekly-keywords-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.weekly-keywords-note {
+  margin: 8px 0 8px;
+  line-height: 1.5;
+}
+
+.weekly-keywords-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.weekly-keywords-list strong {
+  color: var(--text-secondary);
+}
+
 .weekly-insight-card {
   display: flex;
   flex-direction: column;
@@ -3734,6 +4036,14 @@ textarea.is-invalid:focus {
   .weekly-nav .btn {
     flex: 1 1 auto;
     padding: 8px 10px;
+  }
+
+  .weekly-category-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .weekly-analysis-head {
+    flex-direction: column;
   }
 
   .priority-form {
