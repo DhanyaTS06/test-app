@@ -15,6 +15,10 @@
   --sky: #0284c7;
   --sky-soft: #e0f2fe;
   --sky-border: #bae6fd;
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.08);
+  --danger-border: #fca5a5;
+  --warning: #b45309;
   --btn-bg: #7c63c7;
   --btn-hover: #6a53b3;
   --btn-text: #ffffff;
@@ -53,6 +57,10 @@
   --sky: #7dd3fc;
   --sky-soft: rgba(56, 189, 248, 0.15);
   --sky-border: rgba(125, 211, 252, 0.3);
+  --danger: #fca5a5;
+  --danger-soft: rgba(248, 113, 113, 0.12);
+  --danger-border: rgba(252, 165, 165, 0.45);
+  --warning: #fcd34d;
   --btn-bg: #a78bfa;
   --btn-hover: #b8a2fb;
   --btn-text: #1e1b38;
@@ -2467,11 +2475,43 @@ textarea:focus {
 }
 
 .form-status {
-  flex: 1 1 200px;
+  flex: 1 1 240px;
   margin: 0;
   color: var(--accent);
   font-size: 0.85rem;
   font-weight: 600;
+  line-height: 1.5;
+}
+
+.form-status.is-error {
+  color: var(--danger);
+}
+
+.form-status.is-warning {
+  color: var(--warning);
+}
+
+textarea.is-invalid,
+textarea.is-invalid:focus {
+  border-color: var(--danger);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+
+.question-card.has-error {
+  border-color: var(--danger-border);
+}
+
+.field-error {
+  margin: 8px 0 0;
+  color: var(--danger);
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.field-error[hidden] {
+  display: none;
 }
 
 .save-note {

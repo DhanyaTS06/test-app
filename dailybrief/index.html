@@ -397,7 +397,8 @@
                   <span class="question-num" aria-hidden="true">1</span>
                   <span>What went well today?</span>
                 </label>
-                <textarea id="promptWins" rows="3" maxlength="2000" placeholder="A small win, a kind moment, or something you're grateful for..."></textarea>
+                <textarea id="promptWins" rows="3" maxlength="2000" required aria-describedby="errorWins" placeholder="A small win, a kind moment, or something you're grateful for..."></textarea>
+                <p class="field-error" id="errorWins" hidden></p>
               </div>
 
               <div class="field-group question-card">
@@ -405,7 +406,8 @@
                   <span class="question-num" aria-hidden="true">2</span>
                   <span>What did not go well?</span>
                 </label>
-                <textarea id="promptChallenges" rows="3" maxlength="2000" placeholder="What felt frustrating, difficult, or didn't go as planned..."></textarea>
+                <textarea id="promptChallenges" rows="3" maxlength="2000" required aria-describedby="errorChallenges" placeholder="What felt frustrating, difficult, or didn't go as planned..."></textarea>
+                <p class="field-error" id="errorChallenges" hidden></p>
               </div>
 
               <div class="field-group question-card">
@@ -413,7 +415,8 @@
                   <span class="question-num" aria-hidden="true">3</span>
                   <span>What can I improve tomorrow?</span>
                 </label>
-                <textarea id="promptNote" rows="3" maxlength="2000" placeholder="One small thing you'd like to do differently or focus on tomorrow..."></textarea>
+                <textarea id="promptNote" rows="3" maxlength="2000" required aria-describedby="errorNote" placeholder="One small thing you'd like to do differently or focus on tomorrow..."></textarea>
+                <p class="field-error" id="errorNote" hidden></p>
               </div>
             </div>
 
@@ -422,7 +425,7 @@
               <button type="button" class="btn btn-subtle" id="viewDiaryBtn">Open My Diary</button>
               <p class="form-status" id="reflectionStatus" aria-live="polite"></p>
             </div>
-            <p class="save-note">Saved privately in your browser (localStorage) under the current date.</p>
+            <p class="save-note">All three answers are required. One reflection is kept per date and saved privately in your browser (localStorage).</p>
           </div>
 
           <aside class="side-card reflection-tips" aria-label="Reflection tips">

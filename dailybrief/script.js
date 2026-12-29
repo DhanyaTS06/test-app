@@ -308,6 +308,9 @@ const els = {
   promptWins: document.getElementById("promptWins"),
   promptChallenges: document.getElementById("promptChallenges"),
   promptNote: document.getElementById("promptNote"),
+  errorWins: document.getElementById("errorWins"),
+  errorChallenges: document.getElementById("errorChallenges"),
+  errorNote: document.getElementById("errorNote"),
   saveReflectionBtn: document.getElementById("saveReflectionBtn"),
   viewDiaryBtn: document.getElementById("viewDiaryBtn"),
   reflectionStatus: document.getElementById("reflectionStatus"),
@@ -912,13 +915,97 @@ function renderMoodButtons() {
     btn.append(emoji, label);
     btn.addEventListener("click", () => {
       state.reflectionMood = state.reflectionMood === mood.id ? "" : mood.id;
+      if (els.reflectionStatus.classList.contains("is-warning")) setReflectionStatus("");
       renderMoodButtons();
     });
     els.moodGroup.appendChild(btn);
   });
 }
 
+const REFLECTION_FIELD_RULES = [
+  {
+    key: "wins",
+    el: els.promptWins,
+    errorEl: els.errorWins,
+    question: "What went well today?",
+    hint: "Please write what went well today — even one small moment counts."
+  },
+  {
+    key: "challenges",
+    el: els.promptChallenges,
+    errorEl: els.errorChallenges,
+    question: "What did not go well?",
+    hint: "Please write what did not go well (or a simple 'Nothing major today')."
+  },
+  {
+    key: "note",
+    el: els.promptNote,
+    errorEl: els.errorNote,
+    question: "What can I improve tomorrow?",
+    hint: "Please write one thing you'd like to improve tomorrow."
+  }
+];
+
 let reflectionFormDate = "";
+
+function setReflectionStatus(message, tone = "default") {
+  els.reflectionStatus.textContent = message;
+  els.reflectionStatus.classList.toggle("is-error", tone === "error");
+  els.reflectionStatus.classList.toggle("is-warning", tone === "warning");
+}
+
+function setFieldInvalid(rule, invalid) {
+  rule.el.classList.toggle("is-invalid", invalid);
+  rule.el.setAttribute("aria-invalid", String(invalid));
+  const card = rule.el.closest(".question-card");
+  if (card) card.classList.toggle("has-error", invalid);
+  if (rule.errorEl) {
+    rule.errorEl.textContent = invalid ? rule.hint : "";
+    rule.errorEl.hidden = !invalid;
+  }
+}
+
+function clearReflectionValidation() {
+  REFLECTION_FIELD_RULES.forEach((rule) => setFieldInvalid(rule, false));
+}
+
+function validateReflectionForm() {
+  const missingRules = [];
+  REFLECTION_FIELD_RULES.forEach((rule) => {
+    const invalid = rule.el.value.trim() === "";
+    setFieldInvalid(rule, invalid);
+    if (invalid) missingRules.push(rule);
+  });
+
+  if (missingRules.length > 0) {
+    let message;
+    if (missingRules.length === REFLECTION_FIELD_RULES.length) {
+      message = "Please answer all three required questions before saving your reflection.";
+    } else {
+      const names = missingRules.map((r) => `"${r.question}"`);
+      const list = names.length === 2 ? `${names[0]} and ${names[1]}` : names[0];
+      message = `Please fill in ${list} before saving — all three answers are required.`;
+    }
+    setReflectionStatus(message, "error");
+    missingRules[0].el.focus({ preventScroll: true });
+    return false;
+  }
+
+  return true;
+}
+
+function handleReflectionFieldInput(rule) {
+  if (rule.el.value.trim() !== "") {
+    setFieldInvalid(rule, false);
+  }
+
+  if (els.reflectionStatus.classList.contains("is-error")) {
+    const stillInvalid = REFLECTION_FIELD_RULES.some((r) => r.el.classList.contains("is-invalid"));
+    if (!stillInvalid) setReflectionStatus("");
+  } else if (els.reflectionStatus.classList.contains("is-warning")) {
+    setReflectionStatus("");
+  }
+}
 
 function loadReflectionForDate(dateKey) {
   reflectionFormDate = dateKey;
@@ -928,11 +1015,16 @@ function loadReflectionForDate(dateKey) {
   els.promptWins.value = entry && entry.wins ? entry.wins : "";
   els.promptChallenges.value = entry && entry.challenges ? entry.challenges : "";
   els.promptNote.value = entry && entry.note ? entry.note : "";
+  clearReflectionValidation();
   renderMoodButtons();
 
-  els.reflectionStatus.textContent = entry
-    ? `Editing saved entry for ${formatDisplayDate(dateKey, { month: "short", day: "numeric" })}`
-    : "";
+  if (entry) {
+    setReflectionStatus(
+      `Saved reflection for ${formatDisplayDate(dateKey, { month: "short", day: "numeric" })} loaded — edit any answer and press Save to update.`
+    );
+  } else {
+    setReflectionStatus("");
+  }
 }
 
 let saveButtonResetTimer = null;
@@ -941,13 +1033,36 @@ function saveReflection() {
   const todayKey = getTodayKey();
   const date = els.reflectionDate.value || todayKey;
   els.reflectionDate.max = todayKey;
+
+  // 1. Required-field validation
+  if (!validateReflectionForm()) return;
+
   const wins = els.promptWins.value.trim();
   const challenges = els.promptChallenges.value.trim();
   const note = els.promptNote.value.trim();
+  const dateLabel = parseDateKey(date).toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric"
+  });
 
-  if (!wins && !challenges && !note && !state.reflectionMood) {
-    els.reflectionStatus.textContent = "Answer at least one question before saving.";
-    return;
+  // 2. Duplicate-submission guard (unless the existing entry was edited)
+  const existing = state.reflections[date] || null;
+  if (existing) {
+    const unchanged =
+      (existing.wins || "").trim() === wins &&
+      (existing.challenges || "").trim() === challenges &&
+      (existing.note || "").trim() === note &&
+      (existing.mood || "") === (state.reflectionMood || "");
+
+    if (unchanged) {
+      setReflectionStatus(
+        `Not saved again — a reflection for ${dateLabel} already exists. Edit an answer above (or click Edit in My Diary) to update it.`,
+        "warning"
+      );
+      return;
+    }
   }
 
   const hadPrevious = Object.prototype.hasOwnProperty.call(state.reflections, date);
@@ -955,12 +1070,7 @@ function saveReflection() {
 
   const entry = {
     date,
-    dateLabel: parseDateKey(date).toLocaleDateString(undefined, {
-      weekday: "long",
-      month: "long",
-      day: "numeric",
-      year: "numeric"
-    }),
+    dateLabel,
     mood: state.reflectionMood,
     wins,
     challenges,
@@ -979,15 +1089,19 @@ function saveReflection() {
   if (!persisted) {
     if (hadPrevious) state.reflections[date] = previousEntry;
     else delete state.reflections[date];
-    els.reflectionStatus.textContent = "Couldn't save — browser localStorage is unavailable or full.";
+    setReflectionStatus("Couldn't save — browser localStorage is unavailable or full.", "error");
     return;
   }
 
   reflectionFormDate = date;
   els.reflectionDate.value = date;
-  els.reflectionStatus.textContent = `Saved for ${entry.dateLabel} ✓ (in localStorage)`;
+  setReflectionStatus(
+    existing
+      ? `Updated reflection for ${dateLabel} ✓ (localStorage)`
+      : `Saved for ${dateLabel} ✓ (in localStorage)`
+  );
 
-  els.saveReflectionBtn.textContent = "Saved ✓";
+  els.saveReflectionBtn.textContent = existing ? "Updated ✓" : "Saved ✓";
   els.saveReflectionBtn.classList.add("is-saved");
   if (saveButtonResetTimer !== null) clearTimeout(saveButtonResetTimer);
   saveButtonResetTimer = setTimeout(() => {
@@ -1299,7 +1413,7 @@ function renderDiary() {
     editBtn.className = "btn btn-subtle btn-xs";
     editBtn.textContent = "Edit";
     editBtn.addEventListener("click", () => {
-      els.reflectionDate.value = entry.date;
+      loadReflectionForDate(entry.date);
       switchView("reflection");
     });
 
@@ -1794,6 +1908,9 @@ function initEvents() {
   // Reflection events
   els.reflectionDate.addEventListener("change", () => {
     if (els.reflectionDate.value) loadReflectionForDate(els.reflectionDate.value);
+  });
+  REFLECTION_FIELD_RULES.forEach((rule) => {
+    rule.el.addEventListener("input", () => handleReflectionFieldInput(rule));
   });
   els.saveReflectionBtn.addEventListener("click", saveReflection);
   els.viewDiaryBtn.addEventListener("click", () => switchView("diary"));
