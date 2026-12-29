@@ -134,6 +134,10 @@ const state = {
 };
 
 const els = {
+  welcomeScreen: document.getElementById("welcomeScreen"),
+  startReflectionBtn: document.getElementById("startReflectionBtn"),
+  appShell: document.getElementById("appShell"),
+  mainContent: document.getElementById("mainContent"),
   dateText: document.getElementById("dateText"),
   greeting: document.getElementById("greeting"),
   statStories: document.getElementById("statStories"),
@@ -657,10 +661,18 @@ function initEvents() {
   document.addEventListener("keydown", (event) => {
     const tag = event.target.tagName;
     const isTyping = tag === "INPUT" || tag === "TEXTAREA" || event.target.isContentEditable;
-    if (event.key === "/" && !isTyping && !els.storyDialog.open) {
+    if (event.key === "/" && !isTyping && !els.storyDialog.open && els.appShell.hidden === false) {
       event.preventDefault();
       els.searchInput.focus();
     }
+  });
+
+  els.startReflectionBtn.addEventListener("click", () => {
+    els.welcomeScreen.hidden = true;
+    els.appShell.hidden = false;
+    document.body.classList.add("app-started");
+    window.scrollTo(0, 0);
+    els.mainContent.focus({ preventScroll: true });
   });
 }
 

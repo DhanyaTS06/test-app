@@ -1792,5 +1792,230 @@ body {
   *::before,
   *::after {
     transition: none !important;
+    animation: none !important;
   }
+}
+
+/* ---------- Welcome screen ---------- */
+.welcome-screen {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 48px 24px;
+  overflow: hidden;
+  text-align: center;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(216, 180, 254, 0.35), transparent 55%),
+    radial-gradient(circle at 82% 78%, rgba(186, 230, 253, 0.55), transparent 55%),
+    linear-gradient(155deg, #ffffff 0%, #f5f2ff 50%, #e8f5ff 100%);
+}
+
+[data-theme="dark"] .welcome-screen {
+  background:
+    radial-gradient(circle at 20% 20%, rgba(139, 92, 246, 0.22), transparent 55%),
+    radial-gradient(circle at 82% 78%, rgba(56, 189, 248, 0.16), transparent 55%),
+    linear-gradient(155deg, #1b1930 0%, #242142 50%, #1a2d49 100%);
+}
+
+.welcome-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(60px);
+  pointer-events: none;
+}
+
+.welcome-orb-purple {
+  width: 280px;
+  height: 280px;
+  top: 8%;
+  left: 12%;
+  background: rgba(196, 181, 253, 0.5);
+  animation: floatOrb 10s ease-in-out infinite;
+}
+
+.welcome-orb-blue {
+  width: 300px;
+  height: 300px;
+  bottom: 6%;
+  right: 10%;
+  background: rgba(125, 211, 252, 0.45);
+  animation: floatOrb 12s ease-in-out infinite reverse;
+}
+
+.welcome-star {
+  position: absolute;
+  font-size: 1.3rem;
+  color: #a78bfa;
+  pointer-events: none;
+  animation: twinkle 4s ease-in-out infinite;
+}
+
+.star-1 { top: 24%; left: 24%; }
+.star-2 { top: 30%; right: 22%; font-size: 1rem; color: #38bdf8; animation-delay: 1.2s; }
+.star-3 { bottom: 26%; left: 28%; font-size: 0.85rem; animation-delay: 2.1s; }
+
+.welcome-content {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 580px;
+  animation: welcomeFadeUp 0.7s ease both;
+}
+
+.welcome-moon {
+  width: 136px;
+  height: 136px;
+  margin: 0 auto 20px;
+  animation: floatMoon 6s ease-in-out infinite;
+}
+
+.welcome-moon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.welcome-badge {
+  display: inline-block;
+  margin: 0 0 16px;
+  padding: 5px 14px;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.welcome-title {
+  margin: 0 0 18px;
+  font-size: clamp(3rem, 9vw, 4.8rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+  background: linear-gradient(90deg, #7c63c7 0%, #5b9fe6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+[data-theme="dark"] .welcome-title {
+  background: linear-gradient(90deg, #d8b4fe 0%, #7dd3fc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.welcome-desc {
+  max-width: 520px;
+  margin: 0 auto 36px;
+  color: var(--text-secondary);
+  font-size: clamp(1rem, 2.2vw, 1.12rem);
+  line-height: 1.8;
+}
+
+.welcome-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 15px 36px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--btn-bg);
+  color: var(--btn-text);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow: 0 16px 34px -12px rgba(124, 99, 199, 0.65), 0 0 0 6px var(--accent-soft);
+  transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.welcome-btn:hover {
+  background: var(--btn-hover);
+  transform: translateY(-3px);
+  box-shadow: 0 20px 40px -12px rgba(124, 99, 199, 0.7), 0 0 0 8px var(--accent-soft);
+}
+
+.welcome-btn:active {
+  transform: translateY(0);
+}
+
+.welcome-btn svg {
+  width: 20px;
+  height: 20px;
+  transition: transform 0.2s ease;
+}
+
+.welcome-btn:hover svg {
+  transform: translateX(4px);
+}
+
+#mainContent:focus {
+  outline: none;
+}
+
+.app-started .hero-banner {
+  animation: welcomeFadeUp 0.5s ease both;
+}
+
+@keyframes floatMoon {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-9px); }
+}
+
+@keyframes floatOrb {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(18px, -18px); }
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+
+@keyframes welcomeFadeUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (hover: none) {
+  .welcome-btn:hover {
+    transform: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .welcome-screen {
+    padding: 36px 20px;
+  }
+
+  .welcome-moon {
+    width: 112px;
+    height: 112px;
+    margin-bottom: 16px;
+  }
+
+  .welcome-desc {
+    margin-bottom: 30px;
+    font-size: 0.98rem;
+  }
+
+  .welcome-btn {
+    width: 100%;
+    max-width: 320px;
+    padding: 15px 28px;
+  }
+
+  .star-1 { left: 10%; }
+  .star-2 { right: 10%; }
+  .star-3 { left: 14%; }
+
+  .welcome-orb-purple { left: -20%; }
+  .welcome-orb-blue { right: -20%; }
 }

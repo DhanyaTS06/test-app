@@ -10,6 +10,52 @@
   <script src="script.js" defer></script>
 </head>
 <body>
+  <!-- Welcome screen -->
+  <section class="welcome-screen" id="welcomeScreen" aria-labelledby="welcomeTitle">
+    <span class="welcome-orb welcome-orb-purple" aria-hidden="true"></span>
+    <span class="welcome-orb welcome-orb-blue" aria-hidden="true"></span>
+    <span class="welcome-star star-1" aria-hidden="true">✦</span>
+    <span class="welcome-star star-2" aria-hidden="true">✦</span>
+    <span class="welcome-star star-3" aria-hidden="true">✦</span>
+
+    <div class="welcome-content">
+      <div class="welcome-moon" aria-hidden="true">
+        <svg viewBox="0 0 120 120" fill="none">
+          <circle cx="60" cy="60" r="52" fill="url(#moonHalo)"></circle>
+          <circle cx="60" cy="60" r="44" stroke="url(#ringGrad)" stroke-width="1.5" stroke-dasharray="4 6" opacity="0.7"></circle>
+          <path d="M79 76.5A24 24 0 0 1 43.5 41a24 24 0 1 0 35.5 35.5Z" fill="url(#moonGrad)"></path>
+          <path d="M82 35l2.2 5.3 5.3 2.2-5.3 2.2L82 50l-2.2-5.3-5.3-2.2 5.3-2.2L82 35Z" fill="#ffffff"></path>
+          <defs>
+            <linearGradient id="moonGrad" x1="34" y1="36" x2="82" y2="84" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#ffffff"></stop>
+              <stop offset="1" stop-color="#dbeafe"></stop>
+            </linearGradient>
+            <linearGradient id="ringGrad" x1="16" y1="16" x2="104" y2="104" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#c4b5fd"></stop>
+              <stop offset="1" stop-color="#7dd3fc"></stop>
+            </linearGradient>
+            <radialGradient id="moonHalo" cx="0.5" cy="0.5" r="0.5">
+              <stop stop-color="#8b74d6" stop-opacity="0.55"></stop>
+              <stop offset="1" stop-color="#8b74d6" stop-opacity="0"></stop>
+            </radialGradient>
+          </defs>
+        </svg>
+      </div>
+
+      <p class="welcome-badge">Evening Edition</p>
+      <h1 class="welcome-title" id="welcomeTitle">DailyBrief</h1>
+      <p class="welcome-desc">A quiet moment to unwind and catch up on the day. Explore a calm digest of stories, save what matters, and read at your own pace — free from noise.</p>
+
+      <button type="button" class="welcome-btn" id="startReflectionBtn">
+        <span>Start Reflection</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12h14M13 6l6 6-6 6"></path>
+        </svg>
+      </button>
+    </div>
+  </section>
+
+  <div class="app-shell" id="appShell" hidden>
   <!-- Header -->
   <header class="site-header" id="top">
     <div class="container header-inner">
@@ -199,6 +245,7 @@
       </div>
     </div>
   </footer>
+  </div>
 
   <!-- Story reader dialog -->
   <dialog class="story-dialog" id="storyDialog" aria-labelledby="dialogTitle">
