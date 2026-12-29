@@ -513,17 +513,24 @@
 
       <!-- View: Weekly Summary -->
       <section class="view-section" id="view-weekly-summary" data-view-section="weekly" aria-labelledby="weeklyTitle" hidden>
-        <div class="view-header">
-          <p class="view-eyebrow">Weekly Summary</p>
-          <h2 id="weeklyTitle">A gentle look back.</h2>
-          <p class="view-subtitle" id="weeklyRange">Your last 7 days at a glance.</p>
+        <div class="view-header view-header-row weekly-header">
+          <div>
+            <p class="view-eyebrow">Weekly Summary</p>
+            <h2 id="weeklyTitle">A gentle look back.</h2>
+            <p class="view-subtitle" id="weeklyRange">Your last 7 days at a glance.</p>
+          </div>
+          <div class="weekly-nav" role="group" aria-label="Change summary week">
+            <button type="button" class="btn btn-subtle btn-xs" id="weeklyPrevBtn" aria-label="Previous 7 days">← Prev week</button>
+            <button type="button" class="btn btn-subtle btn-xs" id="weeklyThisBtn" disabled>This week</button>
+            <button type="button" class="btn btn-subtle btn-xs" id="weeklyNextBtn" aria-label="Next 7 days" disabled>Next week →</button>
+          </div>
         </div>
 
         <div class="stat-cards">
           <div class="view-card stat-tile">
-            <span class="stat-label">Entries this week</span>
+            <span class="stat-label">Completed reflections</span>
             <strong class="stat-value" id="statWeeklyEntries">0</strong>
-            <span class="stat-note">Out of the last 7 days</span>
+            <span class="stat-note" id="statWeeklyEntriesNote">Out of the last 7 days</span>
           </div>
           <div class="view-card stat-tile">
             <span class="stat-label">Reflection streak</span>
@@ -542,6 +549,62 @@
           </div>
         </div>
 
+        <div class="view-card weekly-tracker-card" aria-labelledby="weeklyTrackerTitle">
+          <div class="weekly-tracker-head">
+            <div>
+              <h3 id="weeklyTrackerTitle">7-day completion tracker</h3>
+              <p class="weekly-tracker-sub" id="weeklyCompletionText">0 of 7 days completed</p>
+            </div>
+            <span class="status-pill weekly-pct-pill" id="weeklyCompletionPct">0%</span>
+          </div>
+          <div class="progress-track" role="progressbar" id="weeklyCompletionBar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Weekly reflection completion">
+            <div class="progress-fill" id="weeklyCompletionFill"></div>
+          </div>
+          <div class="weekly-day-grid" id="weeklyDayGrid" role="list" aria-label="Reflections by day"></div>
+        </div>
+
+        <div class="weekly-insights-grid">
+          <article class="view-card weekly-insight-card weekly-card-challenges" id="weeklyChallengesCard" aria-labelledby="weeklyChallengesTitle">
+            <div class="side-card-head weekly-card-head">
+              <div class="dash-title-group">
+                <span class="weekly-accent-dot weekly-dot-challenge" aria-hidden="true"></span>
+                <h3 id="weeklyChallengesTitle">Common challenges</h3>
+              </div>
+              <span class="count-pill" id="weeklyChallengesCount">0</span>
+            </div>
+            <p class="weekly-card-desc">Recurring friction points and hurdles noted in “What did not go well?”.</p>
+
+            <div class="weekly-theme-box">
+              <span class="weekly-theme-label">Recurring themes</span>
+              <div class="weekly-theme-chips" id="weeklyChallengeThemes"></div>
+              <p class="weekly-theme-note" id="weeklyChallengeThemesNote" hidden></p>
+            </div>
+
+            <div class="weekly-insight-list" id="weeklyChallengesList"></div>
+            <p class="weekly-insight-empty" id="weeklyChallengesEmpty" hidden>No challenges logged for this week yet.</p>
+          </article>
+
+          <article class="view-card weekly-insight-card weekly-card-achievements" id="weeklyAchievementsCard" aria-labelledby="weeklyAchievementsTitle">
+            <div class="side-card-head weekly-card-head">
+              <div class="dash-title-group">
+                <span class="weekly-accent-dot weekly-dot-achievement" aria-hidden="true"></span>
+                <h3 id="weeklyAchievementsTitle">Positive achievements</h3>
+              </div>
+              <span class="count-pill" id="weeklyAchievementsCount">0</span>
+            </div>
+            <p class="weekly-card-desc">Wins, progress, and moments worth celebrating from “What went well today?”.</p>
+
+            <div class="weekly-theme-box">
+              <span class="weekly-theme-label">Recurring highlights</span>
+              <div class="weekly-theme-chips" id="weeklyAchievementThemes"></div>
+              <p class="weekly-theme-note" id="weeklyAchievementThemesNote" hidden></p>
+            </div>
+
+            <div class="weekly-insight-list" id="weeklyAchievementsList"></div>
+            <p class="weekly-insight-empty" id="weeklyAchievementsEmpty" hidden>No positive achievements logged for this week yet.</p>
+          </article>
+        </div>
+
         <div class="weekly-grid">
           <div class="view-card">
             <div class="side-card-head">
@@ -556,7 +619,7 @@
             </div>
             <div class="weekly-highlights" id="weeklyHighlights"></div>
             <div class="weekly-empty" id="weeklyEmpty" hidden>
-              <p>No reflections from the last 7 days yet. A single line today is a lovely place to begin.</p>
+              <p id="weeklyEmptyText">No reflections from the last 7 days yet. A single line today is a lovely place to begin.</p>
               <button type="button" class="btn btn-primary" id="weeklyStartBtn">Start a reflection</button>
             </div>
           </div>

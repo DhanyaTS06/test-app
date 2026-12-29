@@ -311,6 +311,7 @@ const state = {
   reflectionMood: "",
   diaryQuickFilter: "",
   pendingDeleteDate: "",
+  weeklyOffset: 0,
   expandedDiary: new Set(),
   priorities: loadPriorities()
 };
@@ -422,13 +423,33 @@ const els = {
   diaryEmpty: document.getElementById("diaryEmpty"),
   writeFirstEntryBtn: document.getElementById("writeFirstEntryBtn"),
   weeklyRange: document.getElementById("weeklyRange"),
+  weeklyPrevBtn: document.getElementById("weeklyPrevBtn"),
+  weeklyThisBtn: document.getElementById("weeklyThisBtn"),
+  weeklyNextBtn: document.getElementById("weeklyNextBtn"),
   statWeeklyEntries: document.getElementById("statWeeklyEntries"),
+  statWeeklyEntriesNote: document.getElementById("statWeeklyEntriesNote"),
   statStreak: document.getElementById("statStreak"),
   statTopMood: document.getElementById("statTopMood"),
   statWords: document.getElementById("statWords"),
+  weeklyCompletionText: document.getElementById("weeklyCompletionText"),
+  weeklyCompletionPct: document.getElementById("weeklyCompletionPct"),
+  weeklyCompletionBar: document.getElementById("weeklyCompletionBar"),
+  weeklyCompletionFill: document.getElementById("weeklyCompletionFill"),
+  weeklyDayGrid: document.getElementById("weeklyDayGrid"),
+  weeklyChallengesCount: document.getElementById("weeklyChallengesCount"),
+  weeklyChallengeThemes: document.getElementById("weeklyChallengeThemes"),
+  weeklyChallengeThemesNote: document.getElementById("weeklyChallengeThemesNote"),
+  weeklyChallengesList: document.getElementById("weeklyChallengesList"),
+  weeklyChallengesEmpty: document.getElementById("weeklyChallengesEmpty"),
+  weeklyAchievementsCount: document.getElementById("weeklyAchievementsCount"),
+  weeklyAchievementThemes: document.getElementById("weeklyAchievementThemes"),
+  weeklyAchievementThemesNote: document.getElementById("weeklyAchievementThemesNote"),
+  weeklyAchievementsList: document.getElementById("weeklyAchievementsList"),
+  weeklyAchievementsEmpty: document.getElementById("weeklyAchievementsEmpty"),
   moodBreakdown: document.getElementById("moodBreakdown"),
   weeklyHighlights: document.getElementById("weeklyHighlights"),
   weeklyEmpty: document.getElementById("weeklyEmpty"),
+  weeklyEmptyText: document.getElementById("weeklyEmptyText"),
   weeklyStartBtn: document.getElementById("weeklyStartBtn"),
   priorityDateLabel: document.getElementById("priorityDateLabel"),
   priorityForm: document.getElementById("priorityForm"),
@@ -1961,15 +1982,223 @@ function openDiaryEntry(dateKey) {
 }
 
 /* ---------- Weekly Summary ---------- */
-function getLast7DateKeys() {
+const WEEKLY_STOP_WORDS = new Set([
+  "the", "and", "for", "that", "this", "with", "from", "have", "has", "had",
+  "was", "were", "are", "been", "being", "not", "but", "you", "your", "our",
+  "they", "their", "them", "she", "her", "his", "him", "its", "who", "what",
+  "when", "where", "why", "how", "which", "while", "about", "into", "over",
+  "under", "after", "before", "between", "through", "during", "without", "again",
+  "also", "just", "very", "more", "most", "much", "many", "some", "any", "all",
+  "each", "few", "lot", "lots", "bit", "too", "quite", "really", "still", "even",
+  "only", "than", "then", "now", "here", "there", "out", "off", "down", "back",
+  "today", "yesterday", "tomorrow", "day", "days", "week", "night", "morning",
+  "evening", "time", "times", "thing", "things", "something", "nothing", "everything",
+  "anything", "went", "well", "good", "great", "nice", "better", "best", "bad",
+  "didn", "didnt", "don", "dont", "wasn", "wasnt", "isn", "isnt", "can", "cant",
+  "could", "couldn", "would", "wouldn", "should", "shouldn", "will", "won",
+  "get", "got", "getting", "make", "made", "making", "felt", "feel", "feeling",
+  "keep", "kept", "try", "tried", "trying", "need", "needed", "able", "unable",
+  "take", "took", "done", "doing", "did", "does", "may", "might", "must",
+  "because", "though", "although", "since", "until", "like", "hard", "easy",
+  "little", "small", "big", "long", "short", "enough", "same", "other", "another",
+  "one", "two", "three", "first", "second", "last", "next", "new", "own", "way",
+  "around", "across", "along", "toward", "towards", "myself", "yourself", "every"
+]);
+
+function getLast7DateKeys(offsetWeeks = 0) {
   const keys = [];
   const today = new Date();
+  const endOffset = offsetWeeks * 7;
   for (let i = 6; i >= 0; i--) {
     const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    d.setDate(d.getDate() - i);
+    d.setDate(d.getDate() - endOffset - i);
     keys.push(toDateKey(d));
   }
   return keys;
+}
+
+function isCompletedReflection(entry) {
+  if (!entry || typeof entry !== "object") return false;
+  return Boolean(
+    entry.wins && entry.wins.trim() &&
+    entry.challenges && entry.challenges.trim() &&
+    entry.note && entry.note.trim()
+  );
+}
+
+function tokenizeInsightText(text) {
+  const cleaned = String(text || "")
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9\s-]/g, " ");
+  return cleaned
+    .split(/\s+/)
+    .map((word) => word.replace(/^-+|-+$/g, ""))
+    .filter((word) => word.length >= 3 && !WEEKLY_STOP_WORDS.has(word) && !/^\d+$/.test(word));
+}
+
+function normalizeThemeToken(word) {
+  if (word.length > 5 && word.endsWith("ies")) return `${word.slice(0, -3)}y`;
+  if (word.length > 4 && word.endsWith("es") && /(sh|ch|x|z|s)es$/.test(word)) return word.slice(0, -2);
+  if (word.length > 4 && word.endsWith("s") && !word.endsWith("ss")) return word.slice(0, -1);
+  return word;
+}
+
+function extractRecurringThemes(entries, fieldName, maxThemes = 6) {
+  const tokenMap = new Map();
+  const phraseMap = new Map();
+
+  entries.forEach((entry) => {
+    const rawText = String(entry[fieldName] || "").trim();
+    if (!rawText) return;
+    const rawTokens = tokenizeInsightText(rawText);
+    const seenTokens = new Set();
+    const seenPhrases = new Set();
+
+    rawTokens.forEach((token) => {
+      const key = normalizeThemeToken(token);
+      if (key.length < 3 || WEEKLY_STOP_WORDS.has(key)) return;
+      if (!seenTokens.has(key)) {
+        seenTokens.add(key);
+        const existing = tokenMap.get(key) || { key, label: token, count: 0, forms: new Map(), dates: [] };
+        existing.count += 1;
+        existing.dates.push(entry.date);
+        existing.forms.set(token, (existing.forms.get(token) || 0) + 1);
+        tokenMap.set(key, existing);
+      }
+    });
+
+    for (let i = 0; i < rawTokens.length - 1; i++) {
+      const a = normalizeThemeToken(rawTokens[i]);
+      const b = normalizeThemeToken(rawTokens[i + 1]);
+      if (a.length < 3 || b.length < 3 || a === b) continue;
+      const phraseKey = `${a} ${b}`;
+      if (!seenPhrases.has(phraseKey)) {
+        seenPhrases.add(phraseKey);
+        const phraseLabel = `${rawTokens[i]} ${rawTokens[i + 1]}`;
+        const existing = phraseMap.get(phraseKey) || { key: phraseKey, label: phraseLabel, parts: [a, b], count: 0, dates: [] };
+        existing.count += 1;
+        existing.dates.push(entry.date);
+        phraseMap.set(phraseKey, existing);
+      }
+    }
+  });
+
+  const recurringPhrases = Array.from(phraseMap.values())
+    .filter((item) => item.count >= 2)
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+
+  const coveredTokens = new Set();
+  const selected = [];
+
+  for (const phrase of recurringPhrases) {
+    if (selected.length >= maxThemes) break;
+    selected.push({ label: phrase.label, count: phrase.count, dates: phrase.dates });
+    phrase.parts.forEach((p) => coveredTokens.add(p));
+  }
+
+  const recurringTokens = Array.from(tokenMap.values())
+    .filter((item) => item.count >= 2 && !coveredTokens.has(item.key))
+    .map((item) => {
+      let bestForm = item.label;
+      let bestCount = -1;
+      item.forms.forEach((formCount, form) => {
+        if (formCount > bestCount) {
+          bestCount = formCount;
+          bestForm = form;
+        }
+      });
+      return { label: bestForm, count: item.count, dates: item.dates };
+    })
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+
+  for (const token of recurringTokens) {
+    if (selected.length >= maxThemes) break;
+    selected.push(token);
+  }
+
+  return selected;
+}
+
+function renderThemeChips(container, noteEl, themes, { variant, entryCount, noneSavedText, fewEntriesText, noRepeatText }) {
+  container.innerHTML = "";
+  if (themes.length > 0) {
+    noteEl.hidden = true;
+    themes.forEach((theme) => {
+      const chip = document.createElement("span");
+      chip.className = `weekly-theme-chip weekly-theme-${variant}`;
+
+      const word = document.createElement("span");
+      word.className = "weekly-theme-word";
+      word.textContent = theme.label;
+
+      const count = document.createElement("span");
+      count.className = "weekly-theme-count";
+      count.textContent = `${theme.count}d`;
+      chip.title = `Mentioned on ${theme.count} ${theme.count === 1 ? "day" : "days"}: ${theme.dates.map((d) => formatDisplayDate(d, { month: "short", day: "numeric" })).join(", ")}`;
+
+      chip.append(word, count);
+      container.appendChild(chip);
+    });
+    return;
+  }
+
+  noteEl.hidden = false;
+  if (entryCount === 0) {
+    noteEl.textContent = noneSavedText;
+  } else if (entryCount === 1) {
+    noteEl.textContent = fewEntriesText;
+  } else {
+    noteEl.textContent = noRepeatText;
+  }
+}
+
+function renderInsightEntriesList(container, emptyEl, entries, fieldName, { variant }) {
+  const withText = entries.filter((entry) => entry[fieldName] && entry[fieldName].trim());
+  container.innerHTML = "";
+  emptyEl.hidden = withText.length > 0;
+
+  withText.forEach((entry) => {
+    const item = document.createElement("div");
+    item.className = `weekly-insight-item weekly-item-${variant}`;
+
+    const top = document.createElement("div");
+    top.className = "weekly-insight-top";
+
+    const meta = document.createElement("span");
+    meta.className = "weekly-insight-meta";
+    const m = findMood(entry.mood);
+    meta.textContent = `${formatDisplayDate(entry.date, { weekday: "short", month: "short", day: "numeric" })}${m ? " · " + m.emoji + " " + m.label : ""}`;
+
+    const actions = document.createElement("div");
+    actions.className = "weekly-insight-actions";
+
+    const openBtn = document.createElement("button");
+    openBtn.type = "button";
+    openBtn.className = "weekly-inline-btn";
+    openBtn.textContent = "Open";
+    openBtn.setAttribute("aria-label", `Open reflection from ${formatDisplayDate(entry.date)}`);
+    openBtn.addEventListener("click", () => openDiaryEntry(entry.date));
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "weekly-inline-btn";
+    editBtn.textContent = "Edit";
+    editBtn.setAttribute("aria-label", `Edit reflection from ${formatDisplayDate(entry.date)}`);
+    editBtn.addEventListener("click", () => openReflectionForEditing(entry.date));
+
+    actions.append(openBtn, editBtn);
+    top.append(meta, actions);
+
+    const text = document.createElement("p");
+    text.className = "weekly-insight-text";
+    text.textContent = entry[fieldName].trim();
+
+    item.append(top, text);
+    container.appendChild(item);
+  });
+
+  return withText.length;
 }
 
 function computeStreak() {
@@ -1991,16 +2220,118 @@ function countWords(text) {
 }
 
 function renderWeeklySummary() {
-  const keys = getLast7DateKeys();
+  const offset = Math.max(0, state.weeklyOffset || 0);
+  state.weeklyOffset = offset;
+  const keys = getLast7DateKeys(offset);
+  const todayKey = getTodayKey();
   const firstLabel = formatDisplayDate(keys[0], { month: "short", day: "numeric" });
   const lastLabel = formatDisplayDate(keys[keys.length - 1], { month: "short", day: "numeric", year: "numeric" });
-  els.weeklyRange.textContent = `${firstLabel} – ${lastLabel} · A snapshot of your last 7 days.`;
+  const windowLabel = offset === 0 ? "Your last 7 days" : offset === 1 ? "Previous week" : `${offset + 1} weeks ago`;
+  els.weeklyRange.textContent = `${firstLabel} – ${lastLabel} · ${windowLabel}`;
+
+  if (els.weeklyThisBtn) els.weeklyThisBtn.disabled = offset === 0;
+  if (els.weeklyNextBtn) els.weeklyNextBtn.disabled = offset === 0;
 
   const weekEntries = keys.map((k) => state.reflections[k]).filter(Boolean).sort((a, b) => b.date.localeCompare(a.date));
+  const completedEntries = weekEntries.filter(isCompletedReflection);
+  const allCompletedTotal = Object.values(state.reflections).filter(isCompletedReflection).length;
+  const partialCount = weekEntries.length - completedEntries.length;
 
-  els.statWeeklyEntries.textContent = String(weekEntries.length);
+  els.statWeeklyEntries.textContent = String(completedEntries.length);
+  if (els.statWeeklyEntriesNote) {
+    const partialSuffix = partialCount > 0 ? ` (${partialCount} partial)` : "";
+    els.statWeeklyEntriesNote.textContent = `of 7 days${partialSuffix} · ${allCompletedTotal} total saved`;
+  }
+
   const streak = computeStreak();
   els.statStreak.textContent = `${streak} ${streak === 1 ? "day" : "days"}`;
+
+  // 7-day completion tracker
+  const completionPct = Math.round((completedEntries.length / 7) * 100);
+  if (els.weeklyCompletionText) {
+    els.weeklyCompletionText.textContent =
+      completedEntries.length === 7
+        ? "All 7 days completed — steady work."
+        : `${completedEntries.length} of 7 days completed${partialCount > 0 ? ` · ${partialCount} partial` : ""}`;
+  }
+  if (els.weeklyCompletionPct) els.weeklyCompletionPct.textContent = `${completionPct}%`;
+  if (els.weeklyCompletionBar) els.weeklyCompletionBar.setAttribute("aria-valuenow", String(completionPct));
+  if (els.weeklyCompletionFill) els.weeklyCompletionFill.style.width = `${completionPct}%`;
+
+  if (els.weeklyDayGrid) {
+    els.weeklyDayGrid.innerHTML = "";
+    keys.forEach((key) => {
+      const entry = state.reflections[key] || null;
+      const completed = isCompletedReflection(entry);
+      const partial = Boolean(entry && !completed);
+      const isToday = key === todayKey;
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.setAttribute("role", "listitem");
+      btn.className = "weekly-day-chip";
+      if (completed) btn.classList.add("is-complete");
+      else if (partial) btn.classList.add("is-partial");
+      if (isToday) btn.classList.add("is-today");
+
+      const statusText = completed ? "Completed" : partial ? "Partial" : "Not logged";
+      btn.setAttribute("aria-label", `${formatDisplayDate(key)}: ${statusText}. ${entry ? "Open in diary" : "Write reflection"}`);
+      btn.title = `${formatDisplayDate(key)} — ${statusText}`;
+
+      const weekday = document.createElement("span");
+      weekday.className = "weekly-day-name";
+      weekday.textContent = formatDisplayDate(key, { weekday: "short" });
+
+      const num = document.createElement("span");
+      num.className = "weekly-day-num";
+      num.textContent = formatDisplayDate(key, { day: "numeric" });
+
+      const mark = document.createElement("span");
+      mark.className = "weekly-day-mark";
+      mark.setAttribute("aria-hidden", "true");
+      mark.textContent = completed ? "✓" : partial ? "•" : "–";
+
+      btn.append(weekday, num, mark);
+      btn.addEventListener("click", () => {
+        if (entry) openDiaryEntry(key);
+        else openReflectionForEditing(key);
+      });
+      els.weeklyDayGrid.appendChild(btn);
+    });
+  }
+
+  // Common challenges & positive achievements from saved entries
+  const challengeEntries = weekEntries.filter((entry) => entry.challenges && entry.challenges.trim());
+  const challengeThemes = extractRecurringThemes(challengeEntries, "challenges");
+  if (els.weeklyChallengesCount) {
+    els.weeklyChallengesCount.textContent = String(challengeEntries.length);
+  }
+  renderThemeChips(els.weeklyChallengeThemes, els.weeklyChallengeThemesNote, challengeThemes, {
+    variant: "challenge",
+    entryCount: challengeEntries.length,
+    noneSavedText: "Save reflections during the week to surface recurring challenges.",
+    fewEntriesText: "Log one more reflection to spot challenges that repeat across days.",
+    noRepeatText: "No repeating challenge keywords this week — each hurdle below was unique."
+  });
+  renderInsightEntriesList(els.weeklyChallengesList, els.weeklyChallengesEmpty, challengeEntries, "challenges", {
+    variant: "challenge"
+  });
+
+  const achievementEntries = weekEntries.filter((entry) => entry.wins && entry.wins.trim());
+  const achievementThemes = extractRecurringThemes(achievementEntries, "wins");
+  if (els.weeklyAchievementsCount) {
+    els.weeklyAchievementsCount.textContent = String(achievementEntries.length);
+  }
+  renderThemeChips(els.weeklyAchievementThemes, els.weeklyAchievementThemesNote, achievementThemes, {
+    variant: "achievement",
+    entryCount: achievementEntries.length,
+    noneSavedText: "Save reflections during the week to highlight recurring positive themes.",
+    fewEntriesText: "Log one more reflection to spot positive habits that repeat across days.",
+    noRepeatText: "Varied wins this week — every achievement below stands on its own."
+  });
+  renderInsightEntriesList(els.weeklyAchievementsList, els.weeklyAchievementsEmpty, achievementEntries, "wins", {
+    variant: "achievement"
+  });
 
   const moodCounts = {};
   let words = 0;
@@ -2053,6 +2384,12 @@ function renderWeeklySummary() {
   // Highlights
   els.weeklyHighlights.innerHTML = "";
   els.weeklyEmpty.hidden = weekEntries.length > 0;
+  if (els.weeklyEmptyText) {
+    els.weeklyEmptyText.textContent =
+      offset === 0
+        ? "No reflections from the last 7 days yet. A single line today is a lovely place to begin."
+        : "No saved reflections found for this 7-day range.";
+  }
   weekEntries.forEach((entry) => {
     const item = document.createElement("div");
     item.className = "week-highlight";
@@ -2521,6 +2858,26 @@ function initEvents() {
 
   // Weekly events
   els.weeklyStartBtn.addEventListener("click", () => switchView("reflection"));
+  if (els.weeklyPrevBtn) {
+    els.weeklyPrevBtn.addEventListener("click", () => {
+      state.weeklyOffset += 1;
+      renderWeeklySummary();
+    });
+  }
+  if (els.weeklyThisBtn) {
+    els.weeklyThisBtn.addEventListener("click", () => {
+      state.weeklyOffset = 0;
+      renderWeeklySummary();
+    });
+  }
+  if (els.weeklyNextBtn) {
+    els.weeklyNextBtn.addEventListener("click", () => {
+      if (state.weeklyOffset > 0) {
+        state.weeklyOffset -= 1;
+        renderWeeklySummary();
+      }
+    });
+  }
 
   // Priorities events
   els.priorityForm.addEventListener("submit", (event) => {
