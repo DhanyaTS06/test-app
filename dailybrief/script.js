@@ -120,61 +120,30 @@ const STORIES = [
 
 const CATEGORIES = ["All", ...new Set(STORIES.map((story) => story.category))];
 const TOPIC_CATEGORIES = CATEGORIES.filter((cat) => cat !== "All");
+
+const MOODS = [
+  { id: "happy", label: "Happy", emoji: "😊" },
+  { id: "calm", label: "Calm", emoji: "😌" },
+  { id: "okay", label: "Okay", emoji: "🙂" },
+  { id: "tired", label: "Tired", emoji: "😴" },
+  { id: "stressed", label: "Stressed", emoji: "😣" }
+];
+
+const VIEW_SLUGS = {
+  dashboard: "dashboard",
+  reflection: "daily-reflection",
+  diary: "my-diary",
+  weekly: "weekly-summary",
+  priorities: "tomorrows-priorities"
+};
+
 const SAVED_KEY = "dailybrief.saved.v1";
 const READ_KEY = "dailybrief.read.v1";
 const THEME_KEY = "dailybrief.theme";
+const REFLECTIONS_KEY = "dailybrief.reflections.v1";
+const PRIORITIES_KEY = "dailybrief.priorities.v1";
 
-const state = {
-  category: "All",
-  search: "",
-  savedOnly: false,
-  savedIds: loadStoredIds(SAVED_KEY),
-  readIds: loadStoredIds(READ_KEY),
-  activeStoryId: null
-};
-
-const els = {
-  welcomeScreen: document.getElementById("welcomeScreen"),
-  startReflectionBtn: document.getElementById("startReflectionBtn"),
-  appShell: document.getElementById("appShell"),
-  mainContent: document.getElementById("mainContent"),
-  dateText: document.getElementById("dateText"),
-  greeting: document.getElementById("greeting"),
-  statStories: document.getElementById("statStories"),
-  statMinutes: document.getElementById("statMinutes"),
-  themeToggle: document.getElementById("themeToggle"),
-  searchInput: document.getElementById("searchInput"),
-  navList: document.getElementById("navList"),
-  savedNavLink: document.getElementById("savedNavLink"),
-  savedCount: document.getElementById("savedCount"),
-  progressPercent: document.getElementById("progressPercent"),
-  progressBar: document.getElementById("progressBar"),
-  progressFill: document.getElementById("progressFill"),
-  progressNote: document.getElementById("progressNote"),
-  progressActionBtn: document.getElementById("progressActionBtn"),
-  feedTitle: document.getElementById("feedTitle"),
-  resultsStatus: document.getElementById("resultsStatus"),
-  clearFiltersBtn: document.getElementById("clearFiltersBtn"),
-  featuredCard: document.getElementById("featuredCard"),
-  storiesGrid: document.getElementById("storiesGrid"),
-  emptyState: document.getElementById("emptyState"),
-  resetFiltersBtn: document.getElementById("resetFiltersBtn"),
-  sideSavedCount: document.getElementById("sideSavedCount"),
-  savedList: document.getElementById("savedList"),
-  savedEmpty: document.getElementById("savedEmpty"),
-  topicList: document.getElementById("topicList"),
-  footerSavedLink: document.getElementById("footerSavedLink"),
-  copyrightText: document.getElementById("copyrightText"),
-  storyDialog: document.getElementById("storyDialog"),
-  dialogCategory: document.getElementById("dialogCategory"),
-  dialogTitle: document.getElementById("dialogTitle"),
-  dialogMeta: document.getElementById("dialogMeta"),
-  dialogBody: document.getElementById("dialogBody"),
-  dialogCloseBtn: document.getElementById("dialogCloseBtn"),
-  dialogSaveBtn: document.getElementById("dialogSaveBtn")
-};
-
-/* ---------- Storage helpers ---------- */
+/* ---------- Storage & date helpers ---------- */
 function loadStoredIds(key) {
   try {
     const raw = JSON.parse(localStorage.getItem(key));
@@ -191,6 +160,147 @@ function saveStoredIds(key, ids) {
     // Ignore storage errors (e.g. private browsing).
   }
 }
+
+function loadJson(key, fallback) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key));
+    return raw && typeof raw === "object" ? raw : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function loadPriorities() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PRIORITIES_KEY));
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((item) => item && typeof item.text === "string")
+      .map((item) => ({ id: String(item.id), text: item.text, done: Boolean(item.done) }));
+  } catch {
+    return [];
+  }
+}
+
+function toDateKey(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function getTodayKey() {
+  return toDateKey(new Date());
+}
+
+function parseDateKey(key) {
+  return new Date(`${key}T12:00:00`);
+}
+
+function formatDisplayDate(key, options = { weekday: "long", month: "short", day: "numeric", year: "numeric" }) {
+  return parseDateKey(key).toLocaleDateString(undefined, options);
+}
+
+function findMood(id) {
+  return MOODS.find((m) => m.id === id) || null;
+}
+
+/* ---------- State & DOM references ---------- */
+const savedRaw = loadJson(REFLECTIONS_KEY, {});
+const initialReflections = savedRaw && !Array.isArray(savedRaw) ? savedRaw : {};
+
+const state = {
+  view: "dashboard",
+  category: "All",
+  search: "",
+  savedOnly: false,
+  savedIds: loadStoredIds(SAVED_KEY),
+  readIds: loadStoredIds(READ_KEY),
+  activeStoryId: null,
+  reflections: initialReflections,
+  reflectionMood: "",
+  expandedDiary: new Set(),
+  priorities: loadPriorities()
+};
+
+const els = {
+  welcomeScreen: document.getElementById("welcomeScreen"),
+  startReflectionBtn: document.getElementById("startReflectionBtn"),
+  appShell: document.getElementById("appShell"),
+  mainContent: document.getElementById("mainContent"),
+  brandHomeLink: document.getElementById("brandHomeLink"),
+  dateText: document.getElementById("dateText"),
+  greeting: document.getElementById("greeting"),
+  statStories: document.getElementById("statStories"),
+  statMinutes: document.getElementById("statMinutes"),
+  themeToggle: document.getElementById("themeToggle"),
+  searchInput: document.getElementById("searchInput"),
+  savedNavLink: document.getElementById("savedNavLink"),
+  savedCount: document.getElementById("savedCount"),
+  categoryTabs: document.getElementById("categoryTabs"),
+  progressPercent: document.getElementById("progressPercent"),
+  progressBar: document.getElementById("progressBar"),
+  progressFill: document.getElementById("progressFill"),
+  progressNote: document.getElementById("progressNote"),
+  progressActionBtn: document.getElementById("progressActionBtn"),
+  feedTitle: document.getElementById("feedTitle"),
+  resultsStatus: document.getElementById("resultsStatus"),
+  clearFiltersBtn: document.getElementById("clearFiltersBtn"),
+  featuredCard: document.getElementById("featuredCard"),
+  storiesGrid: document.getElementById("storiesGrid"),
+  emptyState: document.getElementById("emptyState"),
+  resetFiltersBtn: document.getElementById("resetFiltersBtn"),
+  sideSavedCount: document.getElementById("sideSavedCount"),
+  savedList: document.getElementById("savedList"),
+  savedEmpty: document.getElementById("savedEmpty"),
+  topicList: document.getElementById("topicList"),
+  reflectionDate: document.getElementById("reflectionDate"),
+  moodGroup: document.getElementById("moodGroup"),
+  promptWins: document.getElementById("promptWins"),
+  promptChallenges: document.getElementById("promptChallenges"),
+  promptNote: document.getElementById("promptNote"),
+  saveReflectionBtn: document.getElementById("saveReflectionBtn"),
+  viewDiaryBtn: document.getElementById("viewDiaryBtn"),
+  reflectionStatus: document.getElementById("reflectionStatus"),
+  diarySearch: document.getElementById("diarySearch"),
+  diaryCount: document.getElementById("diaryCount"),
+  diaryList: document.getElementById("diaryList"),
+  diaryEmpty: document.getElementById("diaryEmpty"),
+  writeFirstEntryBtn: document.getElementById("writeFirstEntryBtn"),
+  weeklyRange: document.getElementById("weeklyRange"),
+  statWeeklyEntries: document.getElementById("statWeeklyEntries"),
+  statStreak: document.getElementById("statStreak"),
+  statTopMood: document.getElementById("statTopMood"),
+  statWords: document.getElementById("statWords"),
+  moodBreakdown: document.getElementById("moodBreakdown"),
+  weeklyHighlights: document.getElementById("weeklyHighlights"),
+  weeklyEmpty: document.getElementById("weeklyEmpty"),
+  weeklyStartBtn: document.getElementById("weeklyStartBtn"),
+  priorityDateLabel: document.getElementById("priorityDateLabel"),
+  priorityForm: document.getElementById("priorityForm"),
+  priorityInput: document.getElementById("priorityInput"),
+  priorityList: document.getElementById("priorityList"),
+  priorityEmpty: document.getElementById("priorityEmpty"),
+  prioritySummary: document.getElementById("prioritySummary"),
+  clearCompletedBtn: document.getElementById("clearCompletedBtn"),
+  footerSavedLink: document.getElementById("footerSavedLink"),
+  copyrightText: document.getElementById("copyrightText"),
+  storyDialog: document.getElementById("storyDialog"),
+  dialogCategory: document.getElementById("dialogCategory"),
+  dialogTitle: document.getElementById("dialogTitle"),
+  dialogMeta: document.getElementById("dialogMeta"),
+  dialogBody: document.getElementById("dialogBody"),
+  dialogCloseBtn: document.getElementById("dialogCloseBtn"),
+  dialogSaveBtn: document.getElementById("dialogSaveBtn")
+};
 
 /* ---------- Theme ---------- */
 function initTheme() {
@@ -210,7 +320,68 @@ function applyTheme(theme) {
   els.themeToggle.title = label;
 }
 
-/* ---------- Header & progress ---------- */
+/* ---------- Navigation & views ---------- */
+function viewFromHash() {
+  const slug = window.location.hash.replace(/^#/, "");
+  const entry = Object.entries(VIEW_SLUGS).find(([, value]) => value === slug);
+  return entry ? entry[0] : "dashboard";
+}
+
+function switchView(view, { updateHash = true, scroll = true } = {}) {
+  if (!Object.prototype.hasOwnProperty.call(VIEW_SLUGS, view)) view = "dashboard";
+  state.view = view;
+
+  document.querySelectorAll("[data-view-section]").forEach((section) => {
+    section.hidden = section.dataset.viewSection !== view;
+  });
+
+  if (view === "reflection") {
+    if (!els.reflectionDate.value) els.reflectionDate.value = getTodayKey();
+    loadReflectionForDate(els.reflectionDate.value);
+  }
+  if (view === "diary") renderDiary();
+  if (view === "weekly") renderWeeklySummary();
+  if (view === "priorities") renderPriorities();
+
+  updateNavActiveState();
+
+  if (updateHash) {
+    const targetHash = "#" + VIEW_SLUGS[view];
+    if (window.location.hash !== targetHash) {
+      try {
+        history.pushState({ view }, "", targetHash);
+      } catch {
+        // Ignore history errors on restricted origins.
+      }
+    }
+  }
+
+  if (scroll) {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+}
+
+function updateNavActiveState() {
+  document.querySelectorAll("[data-nav-view]").forEach((link) => {
+    if (link.dataset.navView === state.view) {
+      link.setAttribute("aria-current", "page");
+    } else {
+      link.removeAttribute("aria-current");
+    }
+  });
+
+  if (state.view === "dashboard" && state.savedOnly) {
+    els.savedNavLink.setAttribute("aria-current", "page");
+  } else {
+    els.savedNavLink.removeAttribute("aria-current");
+  }
+
+  const savedLabel = String(state.savedIds.length);
+  els.savedCount.textContent = savedLabel;
+  els.sideSavedCount.textContent = savedLabel;
+}
+
+/* ---------- Header & reading progress ---------- */
 function renderHeader() {
   const now = new Date();
   els.dateText.textContent = now.toLocaleDateString(undefined, {
@@ -240,44 +411,43 @@ function renderProgress() {
   els.progressActionBtn.textContent = readCount === total ? "Reset reading progress" : "Mark all as read";
 }
 
-/* ---------- Navigation ---------- */
-function renderNav() {
-  els.navList.innerHTML = "";
+/* ---------- Story categories & filters ---------- */
+function renderCategoryChips() {
+  els.categoryTabs.innerHTML = "";
 
   CATEGORIES.forEach((category) => {
-    const li = document.createElement("li");
-    const link = document.createElement("a");
-    link.href = "#feedSection";
-    link.textContent = category === "All" ? "Overview" : category;
-
-    if (!state.savedOnly && state.category === category) {
-      link.setAttribute("aria-current", "page");
-    }
-
-    link.addEventListener("click", () => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "story-filter-chip";
+    chip.textContent = category;
+    chip.setAttribute("aria-pressed", String(!state.savedOnly && state.category === category));
+    chip.addEventListener("click", () => {
       state.category = category;
       state.savedOnly = false;
-      renderNav();
+      renderCategoryChips();
       renderFeed();
       renderTopics();
+      updateNavActiveState();
     });
-
-    li.appendChild(link);
-    els.navList.appendChild(li);
+    els.categoryTabs.appendChild(chip);
   });
 
-  if (state.savedOnly) {
-    els.savedNavLink.setAttribute("aria-current", "page");
-  } else {
-    els.savedNavLink.removeAttribute("aria-current");
-  }
-
-  const savedLabel = String(state.savedIds.length);
-  els.savedCount.textContent = savedLabel;
-  els.sideSavedCount.textContent = savedLabel;
+  const savedChip = document.createElement("button");
+  savedChip.type = "button";
+  savedChip.className = "story-filter-chip saved-filter-chip";
+  savedChip.textContent = `Saved (${state.savedIds.length})`;
+  savedChip.setAttribute("aria-pressed", String(state.savedOnly));
+  savedChip.addEventListener("click", () => {
+    state.savedOnly = !state.savedOnly;
+    renderCategoryChips();
+    renderFeed();
+    renderTopics();
+    updateNavActiveState();
+  });
+  els.categoryTabs.appendChild(savedChip);
 }
 
-/* ---------- Shared pieces ---------- */
+/* ---------- Story cards & feed ---------- */
 function createBookmarkSvg() {
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4V4Z"></path></svg>';
 }
@@ -305,7 +475,6 @@ function createCategoryBadge(category) {
   return badge;
 }
 
-/* ---------- Main feed ---------- */
 function getFilteredStories() {
   const query = state.search.trim().toLowerCase();
   return STORIES.filter((story) => {
@@ -425,9 +594,7 @@ function renderFeed() {
   }
 
   const countLabel = `${filtered.length} ${filtered.length === 1 ? "story" : "stories"}`;
-  els.resultsStatus.textContent = state.savedOnly
-    ? `${countLabel} bookmarked`
-    : `${countLabel} found`;
+  els.resultsStatus.textContent = state.savedOnly ? `${countLabel} bookmarked` : `${countLabel} found`;
 
   els.clearFiltersBtn.hidden = state.category === "All" && !state.savedOnly && !query;
 
@@ -442,7 +609,6 @@ function renderFeed() {
   els.emptyState.hidden = filtered.length > 0;
 }
 
-/* ---------- Sidebar widgets ---------- */
 function renderSavedWidget() {
   els.savedList.innerHTML = "";
   els.savedEmpty.hidden = state.savedIds.length > 0;
@@ -516,9 +682,10 @@ function renderTopics() {
     btn.addEventListener("click", () => {
       state.category = cat;
       state.savedOnly = false;
-      renderNav();
+      renderCategoryChips();
       renderFeed();
       renderTopics();
+      updateNavActiveState();
     });
 
     li.appendChild(btn);
@@ -526,7 +693,7 @@ function renderTopics() {
   });
 }
 
-/* ---------- Actions ---------- */
+/* ---------- Story actions ---------- */
 function toggleSave(id) {
   if (state.savedIds.includes(id)) {
     state.savedIds = state.savedIds.filter((savedId) => savedId !== id);
@@ -556,14 +723,14 @@ function resetFilters() {
 }
 
 function refreshAll() {
-  renderNav();
+  renderCategoryChips();
   renderFeed();
   renderSavedWidget();
   renderTopics();
   renderProgress();
+  updateNavActiveState();
 }
 
-/* ---------- Dialog ---------- */
 function updateDialogSaveButton() {
   const isSaved = state.savedIds.includes(state.activeStoryId);
   els.dialogSaveBtn.textContent = isSaved ? "Saved ✓ — remove bookmark" : "Save story";
@@ -594,8 +761,411 @@ function openStory(id) {
   els.storyDialog.showModal();
 }
 
+/* ---------- Daily Reflection ---------- */
+function renderMoodButtons() {
+  els.moodGroup.innerHTML = "";
+  MOODS.forEach((mood) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "mood-btn";
+    btn.setAttribute("aria-pressed", String(state.reflectionMood === mood.id));
+
+    const emoji = document.createElement("span");
+    emoji.className = "mood-emoji";
+    emoji.setAttribute("aria-hidden", "true");
+    emoji.textContent = mood.emoji;
+
+    const label = document.createElement("span");
+    label.textContent = mood.label;
+
+    btn.append(emoji, label);
+    btn.addEventListener("click", () => {
+      state.reflectionMood = state.reflectionMood === mood.id ? "" : mood.id;
+      renderMoodButtons();
+    });
+    els.moodGroup.appendChild(btn);
+  });
+}
+
+function loadReflectionForDate(dateKey) {
+  const entry = state.reflections[dateKey];
+  state.reflectionMood = entry && entry.mood ? entry.mood : "";
+  els.promptWins.value = entry && entry.wins ? entry.wins : "";
+  els.promptChallenges.value = entry && entry.challenges ? entry.challenges : "";
+  els.promptNote.value = entry && entry.note ? entry.note : "";
+  renderMoodButtons();
+
+  els.reflectionStatus.textContent = entry
+    ? `Editing saved entry for ${formatDisplayDate(dateKey, { month: "short", day: "numeric" })}`
+    : "";
+}
+
+function saveReflection() {
+  const date = els.reflectionDate.value || getTodayKey();
+  const wins = els.promptWins.value.trim();
+  const challenges = els.promptChallenges.value.trim();
+  const note = els.promptNote.value.trim();
+
+  if (!wins && !challenges && !note && !state.reflectionMood) {
+    els.reflectionStatus.textContent = "Pick a mood or write a few words before saving.";
+    return;
+  }
+
+  state.reflections[date] = { date, mood: state.reflectionMood, wins, challenges, note };
+  saveJson(REFLECTIONS_KEY, state.reflections);
+  els.reflectionStatus.textContent = `Saved to My Diary ✓ (${formatDisplayDate(date, { month: "short", day: "numeric" })})`;
+}
+
+/* ---------- My Diary ---------- */
+function getSortedReflections() {
+  return Object.values(state.reflections)
+    .filter((entry) => entry && entry.date)
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+function getEntrySnippet(entry, maxLength = 150) {
+  const firstText = entry.wins || entry.note || entry.challenges || "";
+  if (firstText.length <= maxLength) return firstText;
+  return firstText.slice(0, maxLength).trim() + "…";
+}
+
+function renderDiary() {
+  const allEntries = getSortedReflections();
+  els.diaryCount.textContent = `${allEntries.length} ${allEntries.length === 1 ? "entry" : "entries"} saved`;
+  els.diaryList.innerHTML = "";
+
+  els.diaryEmpty.hidden = allEntries.length > 0;
+  if (!allEntries.length) return;
+
+  const query = els.diarySearch.value.trim().toLowerCase();
+  const filtered = allEntries.filter((entry) => {
+    if (!query) return true;
+    const haystack = `${entry.date} ${formatDisplayDate(entry.date)} ${entry.wins} ${entry.challenges} ${entry.note}`.toLowerCase();
+    return haystack.includes(query);
+  });
+
+  if (!filtered.length) {
+    const msg = document.createElement("p");
+    msg.className = "side-empty diary-no-results";
+    msg.textContent = "No diary entries match your search.";
+    els.diaryList.appendChild(msg);
+    return;
+  }
+
+  filtered.forEach((entry) => {
+    const isOpen = state.expandedDiary.has(entry.date);
+    const card = document.createElement("article");
+    card.className = "view-card diary-card";
+
+    const top = document.createElement("div");
+    top.className = "diary-card-top";
+
+    const dateEl = document.createElement("h3");
+    dateEl.className = "diary-date";
+    dateEl.textContent = formatDisplayDate(entry.date);
+
+    const mood = findMood(entry.mood);
+    if (mood) {
+      const moodBadge = document.createElement("span");
+      moodBadge.className = "mood-badge";
+      moodBadge.textContent = `${mood.emoji} ${mood.label}`;
+      top.append(dateEl, moodBadge);
+    } else {
+      top.append(dateEl);
+    }
+
+    const body = document.createElement("div");
+    body.className = "diary-body";
+
+    if (isOpen) {
+      [
+        ["What went well", entry.wins],
+        ["What felt challenging", entry.challenges],
+        ["A gentle note", entry.note]
+      ].forEach(([label, text]) => {
+        if (!text) return;
+        const block = document.createElement("div");
+        block.className = "diary-section";
+        const h4 = document.createElement("h4");
+        h4.textContent = label;
+        const p = document.createElement("p");
+        p.textContent = text;
+        block.append(h4, p);
+        body.appendChild(block);
+      });
+    } else if (getEntrySnippet(entry)) {
+      const preview = document.createElement("p");
+      preview.className = "diary-preview";
+      preview.textContent = getEntrySnippet(entry);
+      body.appendChild(preview);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "diary-actions";
+
+    const hasLongText = [entry.wins, entry.challenges, entry.note].some((t) => t && t.length > 150) || [entry.wins, entry.challenges, entry.note].filter(Boolean).length > 1;
+    if (hasLongText || getEntrySnippet(entry)) {
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = "btn btn-subtle btn-xs";
+      toggleBtn.textContent = isOpen ? "Show less" : "Read full";
+      toggleBtn.setAttribute("aria-expanded", String(isOpen));
+      toggleBtn.addEventListener("click", () => {
+        if (state.expandedDiary.has(entry.date)) state.expandedDiary.delete(entry.date);
+        else state.expandedDiary.add(entry.date);
+        renderDiary();
+      });
+      actions.appendChild(toggleBtn);
+    }
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "btn btn-subtle btn-xs";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => {
+      els.reflectionDate.value = entry.date;
+      switchView("reflection");
+    });
+
+    const deleteBtn = document.createElement("button");
+    deleteBtn.type = "button";
+    deleteBtn.className = "btn btn-subtle btn-xs danger-btn";
+    deleteBtn.textContent = "Delete";
+    deleteBtn.addEventListener("click", () => {
+      delete state.reflections[entry.date];
+      saveJson(REFLECTIONS_KEY, state.reflections);
+      state.expandedDiary.delete(entry.date);
+      renderDiary();
+      if (els.reflectionDate.value === entry.date) loadReflectionForDate(entry.date);
+    });
+
+    actions.append(editBtn, deleteBtn);
+    card.append(top, body, actions);
+    els.diaryList.appendChild(card);
+  });
+}
+
+/* ---------- Weekly Summary ---------- */
+function getLast7DateKeys() {
+  const keys = [];
+  const today = new Date();
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    d.setDate(d.getDate() - i);
+    keys.push(toDateKey(d));
+  }
+  return keys;
+}
+
+function computeStreak() {
+  const todayKey = getTodayKey();
+  const cursor = parseDateKey(todayKey);
+  if (!state.reflections[todayKey]) cursor.setDate(cursor.getDate() - 1);
+
+  let streak = 0;
+  while (state.reflections[toDateKey(cursor)]) {
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+
+function countWords(text) {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+function renderWeeklySummary() {
+  const keys = getLast7DateKeys();
+  const firstLabel = formatDisplayDate(keys[0], { month: "short", day: "numeric" });
+  const lastLabel = formatDisplayDate(keys[keys.length - 1], { month: "short", day: "numeric", year: "numeric" });
+  els.weeklyRange.textContent = `${firstLabel} – ${lastLabel} · A snapshot of your last 7 days.`;
+
+  const weekEntries = keys.map((k) => state.reflections[k]).filter(Boolean).sort((a, b) => b.date.localeCompare(a.date));
+
+  els.statWeeklyEntries.textContent = String(weekEntries.length);
+  const streak = computeStreak();
+  els.statStreak.textContent = `${streak} ${streak === 1 ? "day" : "days"}`;
+
+  const moodCounts = {};
+  let words = 0;
+  weekEntries.forEach((entry) => {
+    if (entry.mood) moodCounts[entry.mood] = (moodCounts[entry.mood] || 0) + 1;
+    words += countWords(`${entry.wins || ""} ${entry.challenges || ""} ${entry.note || ""}`);
+  });
+
+  let topMoodId = "";
+  let topCount = 0;
+  Object.entries(moodCounts).forEach(([id, count]) => {
+    if (count > topCount) {
+      topMoodId = id;
+      topCount = count;
+    }
+  });
+  const topMood = findMood(topMoodId);
+  els.statTopMood.textContent = topMood ? `${topMood.emoji} ${topMood.label}` : "—";
+  els.statWords.textContent = String(words);
+
+  // Mood breakdown bars
+  els.moodBreakdown.innerHTML = "";
+  const maxMood = Math.max(1, ...MOODS.map((m) => moodCounts[m.id] || 0));
+  MOODS.forEach((m) => {
+    const count = moodCounts[m.id] || 0;
+    const row = document.createElement("div");
+    row.className = "mood-breakdown-row";
+
+    const labelRow = document.createElement("div");
+    labelRow.className = "topic-row";
+    const name = document.createElement("span");
+    name.textContent = `${m.emoji} ${m.label}`;
+    const num = document.createElement("span");
+    num.className = "topic-count";
+    num.textContent = String(count);
+    labelRow.append(name, num);
+
+    const bar = document.createElement("div");
+    bar.className = "topic-bar";
+    bar.setAttribute("aria-hidden", "true");
+    const fill = document.createElement("span");
+    fill.className = "topic-bar-fill";
+    fill.style.width = count ? `${Math.max(12, (count / maxMood) * 100)}%` : "0%";
+    bar.appendChild(fill);
+
+    row.append(labelRow, bar);
+    els.moodBreakdown.appendChild(row);
+  });
+
+  // Highlights
+  els.weeklyHighlights.innerHTML = "";
+  els.weeklyEmpty.hidden = weekEntries.length > 0;
+  weekEntries.forEach((entry) => {
+    const item = document.createElement("div");
+    item.className = "week-highlight";
+
+    const left = document.createElement("div");
+    const meta = document.createElement("div");
+    meta.className = "week-highlight-meta";
+    const m = findMood(entry.mood);
+    meta.textContent = `${formatDisplayDate(entry.date, { weekday: "short", month: "short", day: "numeric" })}${m ? " · " + m.emoji + " " + m.label : ""}`;
+
+    const snippet = document.createElement("p");
+    snippet.className = "week-highlight-text";
+    snippet.textContent = getEntrySnippet(entry, 110) || "Reflection saved";
+
+    left.append(meta, snippet);
+
+    const openBtn = document.createElement("button");
+    openBtn.type = "button";
+    openBtn.className = "text-btn";
+    openBtn.textContent = "Open";
+    openBtn.addEventListener("click", () => {
+      state.expandedDiary.add(entry.date);
+      switchView("diary");
+    });
+
+    item.append(left, openBtn);
+    els.weeklyHighlights.appendChild(item);
+  });
+}
+
+/* ---------- Tomorrow's Priorities ---------- */
+function savePriorities() {
+  saveJson(PRIORITIES_KEY, state.priorities);
+}
+
+function renderPriorities() {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowKey = toDateKey(tomorrow);
+  els.priorityDateLabel.textContent = `For ${formatDisplayDate(tomorrowKey)} — choose a few gentle intentions.`;
+
+  els.priorityList.innerHTML = "";
+  els.priorityEmpty.hidden = state.priorities.length > 0;
+
+  state.priorities.forEach((item) => {
+    const li = document.createElement("li");
+    li.className = "priority-item" + (item.done ? " is-done" : "");
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.className = "priority-checkbox";
+    checkbox.checked = item.done;
+    checkbox.setAttribute("aria-label", `Mark "${item.text}" as ${item.done ? "not done" : "done"}`);
+    checkbox.addEventListener("change", () => {
+      item.done = checkbox.checked;
+      savePriorities();
+      renderPriorities();
+    });
+
+    const text = document.createElement("span");
+    text.className = "priority-text";
+    text.textContent = item.text;
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "saved-remove";
+    removeBtn.textContent = "×";
+    removeBtn.setAttribute("aria-label", `Delete priority "${item.text}"`);
+    removeBtn.title = "Delete";
+    removeBtn.addEventListener("click", () => {
+      state.priorities = state.priorities.filter((p) => p.id !== item.id);
+      savePriorities();
+      renderPriorities();
+    });
+
+    li.append(checkbox, text, removeBtn);
+    els.priorityList.appendChild(li);
+  });
+
+  const total = state.priorities.length;
+  const doneCount = state.priorities.filter((p) => p.done).length;
+  els.prioritySummary.textContent = `${doneCount} of ${total} completed`;
+  els.clearCompletedBtn.disabled = doneCount === 0;
+}
+
 /* ---------- Events ---------- */
 function initEvents() {
+  els.startReflectionBtn.addEventListener("click", () => {
+    els.welcomeScreen.hidden = true;
+    els.appShell.hidden = false;
+    document.body.classList.add("app-started");
+    window.scrollTo(0, 0);
+    els.mainContent.focus({ preventScroll: true });
+  });
+
+  els.brandHomeLink.addEventListener("click", (event) => {
+    event.preventDefault();
+    switchView("dashboard");
+  });
+
+  document.querySelectorAll("[data-nav-view]").forEach((link) => {
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      switchView(link.dataset.navView);
+    });
+  });
+
+  els.savedNavLink.addEventListener("click", (event) => {
+    event.preventDefault();
+    state.savedOnly = true;
+    switchView("dashboard", { scroll: false });
+    refreshAll();
+    document.getElementById("feedSection").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  els.footerSavedLink.addEventListener("click", (event) => {
+    event.preventDefault();
+    state.savedOnly = true;
+    switchView("dashboard", { scroll: false });
+    refreshAll();
+    document.getElementById("feedSection").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  window.addEventListener("popstate", () => {
+    const next = viewFromHash();
+    if (next !== state.view) switchView(next, { updateHash: false });
+  });
+
   els.themeToggle.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     applyTheme(next);
@@ -608,31 +1178,11 @@ function initEvents() {
 
   els.searchInput.addEventListener("input", (event) => {
     state.search = event.target.value;
+    if (state.view !== "dashboard") {
+      switchView("dashboard", { scroll: false });
+      document.getElementById("feedSection").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
     renderFeed();
-  });
-
-  els.savedNavLink.addEventListener("click", () => {
-    state.savedOnly = true;
-    renderNav();
-    renderFeed();
-    renderTopics();
-  });
-
-  els.footerSavedLink.addEventListener("click", () => {
-    state.savedOnly = true;
-    renderNav();
-    renderFeed();
-    renderTopics();
-  });
-
-  document.querySelectorAll("[data-footer-cat]").forEach((link) => {
-    link.addEventListener("click", () => {
-      state.category = link.dataset.footerCat;
-      state.savedOnly = false;
-      renderNav();
-      renderFeed();
-      renderTopics();
-    });
   });
 
   els.progressActionBtn.addEventListener("click", () => {
@@ -658,25 +1208,63 @@ function initEvents() {
     if (event.target === els.storyDialog) els.storyDialog.close();
   });
 
+  // Reflection events
+  els.reflectionDate.addEventListener("change", () => {
+    if (els.reflectionDate.value) loadReflectionForDate(els.reflectionDate.value);
+  });
+  els.saveReflectionBtn.addEventListener("click", saveReflection);
+  els.viewDiaryBtn.addEventListener("click", () => switchView("diary"));
+  els.writeFirstEntryBtn.addEventListener("click", () => {
+    els.reflectionDate.value = getTodayKey();
+    switchView("reflection");
+  });
+  els.diarySearch.addEventListener("input", renderDiary);
+
+  // Weekly events
+  els.weeklyStartBtn.addEventListener("click", () => switchView("reflection"));
+
+  // Priorities events
+  els.priorityForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const text = els.priorityInput.value.trim();
+    if (!text) {
+      els.priorityInput.focus();
+      return;
+    }
+    state.priorities.push({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      text,
+      done: false
+    });
+    els.priorityInput.value = "";
+    savePriorities();
+    renderPriorities();
+    els.priorityInput.focus();
+  });
+
+  els.clearCompletedBtn.addEventListener("click", () => {
+    state.priorities = state.priorities.filter((p) => !p.done);
+    savePriorities();
+    renderPriorities();
+  });
+
   document.addEventListener("keydown", (event) => {
     const tag = event.target.tagName;
     const isTyping = tag === "INPUT" || tag === "TEXTAREA" || event.target.isContentEditable;
     if (event.key === "/" && !isTyping && !els.storyDialog.open && els.appShell.hidden === false) {
       event.preventDefault();
+      if (state.view !== "dashboard") switchView("dashboard", { scroll: false });
       els.searchInput.focus();
     }
-  });
-
-  els.startReflectionBtn.addEventListener("click", () => {
-    els.welcomeScreen.hidden = true;
-    els.appShell.hidden = false;
-    document.body.classList.add("app-started");
-    window.scrollTo(0, 0);
-    els.mainContent.focus({ preventScroll: true });
   });
 }
 
 initTheme();
 renderHeader();
+els.reflectionDate.value = getTodayKey();
 refreshAll();
+renderPriorities();
+renderDiary();
+renderWeeklySummary();
+switchView(viewFromHash(), { updateHash: false, scroll: false });
 initEvents();
