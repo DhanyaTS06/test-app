@@ -237,6 +237,9 @@ const els = {
   appShell: document.getElementById("appShell"),
   mainContent: document.getElementById("mainContent"),
   brandHomeLink: document.getElementById("brandHomeLink"),
+  headerDate: document.getElementById("headerDate"),
+  heroDateText: document.getElementById("heroDateText"),
+  todayDateCard: document.getElementById("todayDateCard"),
   dateText: document.getElementById("dateText"),
   greeting: document.getElementById("greeting"),
   statStories: document.getElementById("statStories"),
@@ -417,21 +420,85 @@ function updateNavActiveState() {
 }
 
 /* ---------- Header & reading progress ---------- */
-function renderHeader() {
-  const now = new Date();
-  els.dateText.textContent = now.toLocaleDateString(undefined, {
-    weekday: "short",
+const EVENING_GREETING = "Good evening";
+let lastKnownDateKey = toDateKey(new Date());
+let dateTimerId = null;
+
+function renderDateAndGreeting(now = new Date()) {
+  const fullDate = now.toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric"
+  });
+  const pillDate = now.toLocaleDateString(undefined, {
+    weekday: "long",
     month: "short",
     day: "numeric"
   });
 
-  const hour = now.getHours();
-  els.greeting.textContent = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  // Header date pill (visible on wide screens, updated on every view)
+  els.dateText.textContent = fullDate;
+  els.headerDate.title = `Today's date: ${fullDate}`;
+  els.headerDate.setAttribute("aria-label", `Today's date: ${fullDate}`);
 
+  // Dashboard hero eyebrow & prominent evening greeting
+  els.heroDateText.textContent = pillDate;
+  els.greeting.textContent = EVENING_GREETING;
+
+  // Dashboard date card
+  els.dashDateMonth.textContent = now.toLocaleDateString(undefined, { month: "long" });
+  els.dashDateDay.textContent = String(now.getDate());
+  els.dashDateWeekday.textContent = now.toLocaleDateString(undefined, { weekday: "long" });
+  els.dashDateFull.textContent = fullDate;
+  els.todayDateCard.setAttribute("aria-label", `Today's date: ${fullDate}`);
+
+  els.copyrightText.textContent = `© ${now.getFullYear()} DailyBrief · Sample digest content`;
+
+  return toDateKey(now);
+}
+
+function refreshDateTime() {
+  const todayKey = renderDateAndGreeting(new Date());
+  if (todayKey !== lastKnownDateKey) {
+    lastKnownDateKey = todayKey;
+    // Midnight rollover: refresh date-dependent labels without wiping an open form
+    if (state.view !== "reflection") {
+      els.reflectionDate.value = todayKey;
+    }
+    renderPriorities();
+    renderWeeklySummary();
+  }
+}
+
+function scheduleDateRefresh() {
+  if (dateTimerId !== null) clearTimeout(dateTimerId);
+  const now = new Date();
+  const msIntoMinute = now.getSeconds() * 1000 + now.getMilliseconds();
+  const delay = 60000 - msIntoMinute + 25;
+
+  dateTimerId = setTimeout(() => {
+    refreshDateTime();
+    scheduleDateRefresh();
+  }, delay);
+}
+
+function initDateAutoRefresh() {
+  lastKnownDateKey = getTodayKey();
+  refreshDateTime();
+  scheduleDateRefresh();
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshDateTime();
+  });
+  window.addEventListener("focus", refreshDateTime);
+}
+
+function renderHeader() {
+  renderDateAndGreeting(new Date());
   const totalMinutes = STORIES.reduce((sum, s) => sum + s.minutes, 0);
   els.statStories.textContent = `${STORIES.length} stories`;
   els.statMinutes.textContent = `~${totalMinutes} min calm read`;
-  els.copyrightText.textContent = `© ${now.getFullYear()} DailyBrief · Sample digest content`;
 }
 
 function renderProgress() {
@@ -1116,11 +1183,8 @@ function renderDashboardOverview() {
   const todayKey = getTodayKey();
   const todayEntry = state.reflections[todayKey] || null;
 
-  // Today's date card
-  els.dashDateMonth.textContent = now.toLocaleDateString(undefined, { month: "long" });
-  els.dashDateDay.textContent = String(now.getDate());
-  els.dashDateWeekday.textContent = now.toLocaleDateString(undefined, { weekday: "long" });
-  els.dashDateFull.textContent = formatDisplayDate(todayKey, { month: "long", day: "numeric", year: "numeric" });
+  // Today's date card & header date (single source of truth)
+  renderDateAndGreeting(now);
   els.dashHeroReflectBtn.textContent = todayEntry ? "Edit today's reflection" : "Write today's reflection";
 
   // Reflection progress: mood + 3 prompts (4 parts)
@@ -1507,3 +1571,4 @@ renderDiary();
 renderWeeklySummary();
 switchView(viewFromHash(), { updateHash: false, scroll: false });
 initEvents();
+initDateAutoRefresh();
