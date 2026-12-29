@@ -310,6 +310,7 @@ const state = {
   reflections: initialReflections,
   reflectionMood: "",
   diaryQuickFilter: "",
+  pendingDeleteDate: "",
   expandedDiary: new Set(),
   priorities: loadPriorities()
 };
@@ -415,6 +416,7 @@ const els = {
   diaryFilterStatus: document.getElementById("diaryFilterStatus"),
   diaryFilterText: document.getElementById("diaryFilterText"),
   diaryFilterClear: document.getElementById("diaryFilterClear"),
+  diaryNotice: document.getElementById("diaryNotice"),
   diaryWriteBtn: document.getElementById("diaryWriteBtn"),
   diaryList: document.getElementById("diaryList"),
   diaryEmpty: document.getElementById("diaryEmpty"),
@@ -473,6 +475,7 @@ function viewFromHash() {
 
 function switchView(view, { updateHash = true, scroll = true } = {}) {
   if (!Object.prototype.hasOwnProperty.call(VIEW_SLUGS, view)) view = "dashboard";
+  if (view !== "diary") state.pendingDeleteDate = "";
   state.view = view;
 
   document.querySelectorAll("[data-view-section]").forEach((section) => {
@@ -1268,6 +1271,8 @@ function saveReflection() {
     return false;
   }
   state.reflections = nextReflections;
+  state.pendingDeleteDate = "";
+  hideDiaryNotice();
 
   reflectionFormDate = date;
   els.reflectionDate.value = date;
@@ -1500,17 +1505,63 @@ function formatSavedTime(iso) {
   return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 
+let diaryNoticeTimer = null;
+
+function hideDiaryNotice() {
+  if (diaryNoticeTimer) {
+    clearTimeout(diaryNoticeTimer);
+    diaryNoticeTimer = null;
+  }
+  if (els.diaryNotice) {
+    els.diaryNotice.hidden = true;
+    els.diaryNotice.textContent = "";
+  }
+}
+
+function showDiaryNotice(message, deletedDate = "") {
+  if (!els.diaryNotice) return;
+  hideDiaryNotice();
+  els.diaryNotice.textContent = message;
+  if (deletedDate) els.diaryNotice.dataset.deletedDate = deletedDate;
+  else delete els.diaryNotice.dataset.deletedDate;
+  els.diaryNotice.hidden = false;
+  diaryNoticeTimer = setTimeout(hideDiaryNotice, 7000);
+}
+
+function focusDiaryDeleteButton(dateKey) {
+  const card = els.diaryList.querySelector(`.diary-card[data-entry-date="${dateKey}"]`);
+  const btn = card ? card.querySelector(".diary-delete-btn") : null;
+  if (btn) btn.focus({ preventScroll: true });
+}
+
+function cancelPendingDiaryDelete({ restoreFocus = true } = {}) {
+  const dateKey = state.pendingDeleteDate;
+  state.pendingDeleteDate = "";
+  renderDiary();
+  if (restoreFocus && dateKey) focusDiaryDeleteButton(dateKey);
+}
+
 function deleteReflectionEntry(dateKey) {
-  const nextReflections = { ...state.reflections };
+  if (!isValidDateKey(dateKey)) return false;
+
+  // Build from persisted storage so localStorage and memory update atomically and no other entry is lost.
+  const nextReflections = { ...loadStoredReflections() };
   delete nextReflections[dateKey];
   if (!saveJson(REFLECTIONS_KEY, nextReflections)) return false;
 
   state.reflections = nextReflections;
+  state.pendingDeleteDate = "";
   state.expandedDiary.delete(dateKey);
   renderDiary();
   renderWeeklySummary();
   renderDashboardOverview();
-  if (els.reflectionDate.value === dateKey) loadReflectionForDate(dateKey);
+  if (els.reflectionDate.value === dateKey) {
+    loadReflectionForDate(dateKey);
+    setReflectionStatus(
+      `The saved reflection for ${formatFullReflectionDate(dateKey)} was deleted. You can write a new one here.`,
+      "default"
+    );
+  }
   return true;
 }
 
@@ -1813,21 +1864,58 @@ function renderDiary() {
     deleteBtn.textContent = "Delete";
     deleteBtn.setAttribute("aria-label", `Delete reflection from ${formatFullReflectionDate(entry.date)}`);
     deleteBtn.addEventListener("click", () => {
-      actions.innerHTML = "";
+      state.pendingDeleteDate = entry.date;
+      hideDiaryNotice();
+      renderDiary();
+      const cardEl = els.diaryList.querySelector(`.diary-card[data-entry-date="${entry.date}"]`);
+      const confirmBtnEl = cardEl ? cardEl.querySelector(".diary-confirm-delete-btn") : null;
+      if (confirmBtnEl) confirmBtnEl.focus({ preventScroll: true });
+    });
+
+    if (state.pendingDeleteDate === entry.date) {
+      // Confirmation message shown on the card before anything is removed from localStorage.
+      const confirmBox = document.createElement("div");
+      confirmBox.className = "diary-delete-confirm";
+      confirmBox.setAttribute("role", "alertdialog");
+      confirmBox.setAttribute("aria-modal", "false");
+      confirmBox.dataset.confirmDate = entry.date;
+      const titleId = `diary-confirm-title-${entry.date}`;
+      const descId = `diary-confirm-desc-${entry.date}`;
+      confirmBox.setAttribute("aria-labelledby", titleId);
+      confirmBox.setAttribute("aria-describedby", descId);
+
+      const textWrap = document.createElement("div");
+      textWrap.className = "diary-confirm-text";
+
+      const title = document.createElement("h4");
+      title.className = "diary-confirm-title";
+      title.id = titleId;
+      title.textContent = "Delete this diary entry?";
 
       const confirmNote = document.createElement("p");
       confirmNote.className = "diary-confirm-note";
-      confirmNote.textContent = `Delete your reflection for ${formatFullReflectionDate(entry.date)}? This cannot be undone.`;
+      confirmNote.id = descId;
+      confirmNote.textContent =
+        `Are you sure you want to delete your reflection for ${formatFullReflectionDate(entry.date)} (${entry.date})? ` +
+        "This cannot be undone — it will be permanently removed from My Diary and localStorage.";
+
+      textWrap.append(title, confirmNote);
+
+      const btnRow = document.createElement("div");
+      btnRow.className = "diary-confirm-actions";
 
       const confirmBtn = document.createElement("button");
       confirmBtn.type = "button";
       confirmBtn.className = "btn diary-confirm-btn btn-xs diary-confirm-delete-btn";
       confirmBtn.textContent = "Yes, delete";
       confirmBtn.addEventListener("click", () => {
-        const ok = deleteReflectionEntry(entry.date);
-        if (!ok) {
-          confirmNote.textContent = "Couldn't delete — browser localStorage is unavailable.";
-          confirmBtn.disabled = true;
+        const deletedDate = entry.date;
+        const deletedLabel = formatFullReflectionDate(deletedDate);
+        const ok = deleteReflectionEntry(deletedDate);
+        if (ok) {
+          showDiaryNotice(`Deleted reflection for ${deletedLabel} — your diary and localStorage have been updated.`, deletedDate);
+        } else {
+          showDiaryNotice("Couldn't delete — browser localStorage is unavailable, so nothing was removed.", "");
         }
       });
 
@@ -1835,14 +1923,23 @@ function renderDiary() {
       cancelBtn.type = "button";
       cancelBtn.className = "btn btn-subtle btn-xs diary-cancel-delete-btn";
       cancelBtn.textContent = "Cancel";
-      cancelBtn.addEventListener("click", () => renderDiary());
+      cancelBtn.addEventListener("click", () => cancelPendingDiaryDelete({ restoreFocus: true }));
 
-      actions.append(confirmNote, confirmBtn, cancelBtn);
-      confirmBtn.focus({ preventScroll: true });
-    });
+      btnRow.append(confirmBtn, cancelBtn);
+      confirmBox.append(textWrap, btnRow);
+      confirmBox.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          cancelPendingDiaryDelete({ restoreFocus: true });
+        }
+      });
 
-    actions.append(savedMeta, editBtn, deleteBtn);
-    card.append(top, body, actions);
+      card.append(top, body, confirmBox);
+    } else {
+      actions.append(savedMeta, editBtn, deleteBtn);
+      card.append(top, body, actions);
+    }
     els.diaryList.appendChild(card);
   });
 }
@@ -1850,6 +1947,8 @@ function renderDiary() {
 function openDiaryEntry(dateKey) {
   els.diarySearch.value = "";
   state.diaryQuickFilter = "";
+  state.pendingDeleteDate = "";
+  hideDiaryNotice();
   switchView("diary", { scroll: false });
   const card = els.diaryList.querySelector(`.diary-card[data-entry-date="${dateKey}"]`);
   if (card) {
