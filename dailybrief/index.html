@@ -128,16 +128,136 @@
 
       <!-- View: Dashboard -->
       <section class="view-section" id="view-dashboard" data-view-section="dashboard" aria-labelledby="pageTitle">
-        <div class="hero-banner">
+        <!-- Today header with date card -->
+        <div class="hero-banner dashboard-hero">
           <div class="hero-copy">
             <p class="hero-eyebrow">
               <span class="moon-dot" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"></path></svg>
               </span>
-              <span id="greeting">Good evening</span> · Time to unwind
+              <span id="greeting">Good evening</span> · Daily overview
             </p>
-            <h1 id="pageTitle">Tonight's stories,<br><span class="gradient-text">softly delivered.</span></h1>
-            <p class="hero-subtitle">Settle in and catch up at your own pace. Browse today's briefing, or jump to a reflection using the menu above.</p>
+            <h1 id="pageTitle">Your day, <span class="gradient-text">gently in view.</span></h1>
+            <p class="hero-subtitle">See how today's reflection is coming along, revisit what you've written, and set a gentle plan for tomorrow.</p>
+            <div class="dash-hero-actions">
+              <button type="button" class="btn btn-primary" id="dashHeroReflectBtn">Write today's reflection</button>
+              <button type="button" class="btn btn-subtle" id="dashHeroDiaryBtn">Open My Diary</button>
+            </div>
+          </div>
+
+          <div class="today-date-card" aria-label="Today's date">
+            <div class="today-date-top">
+              <span class="today-date-month" id="dashDateMonth">Month</span>
+              <span class="today-badge">Today</span>
+            </div>
+            <p class="today-date-number" id="dashDateDay">—</p>
+            <p class="today-date-weekday" id="dashDateWeekday">Weekday</p>
+            <p class="today-date-full" id="dashDateFull"></p>
+          </div>
+        </div>
+
+        <!-- Summary cards -->
+        <div class="dash-summary-grid">
+          <article class="view-card dash-stat-card reflection-progress-card" aria-labelledby="dashProgressHeading">
+            <div class="dash-card-head">
+              <h2 id="dashProgressHeading">Reflection progress</h2>
+              <span class="status-pill" id="dashReflectionStatus">Not started</span>
+            </div>
+            <div class="dash-big-row">
+              <strong class="dash-big-value" id="dashReflectionPercent">0%</strong>
+              <span class="dash-big-caption" id="dashReflectionParts">Mood + 3 gentle prompts</span>
+            </div>
+            <div class="progress-track" role="progressbar" id="dashReflectionBar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Today's reflection progress">
+              <div class="progress-fill" id="dashReflectionFill"></div>
+            </div>
+            <p class="dash-sub-note" id="dashWeekProgressText">0 of the last 7 days reflected</p>
+            <button type="button" class="text-btn dash-card-link" id="dashContinueBtn">Start today's reflection →</button>
+          </article>
+
+          <article class="view-card dash-stat-card" aria-labelledby="dashCompletedHeading">
+            <div class="dash-card-head">
+              <h2 id="dashCompletedHeading">Completed reflections</h2>
+              <span class="dash-stat-icon dash-icon-purple" aria-hidden="true">✦</span>
+            </div>
+            <div class="dash-big-row">
+              <strong class="dash-big-value" id="dashCompletedTotal">0</strong>
+              <span class="dash-big-caption" id="dashCompletedCaption">reflections saved</span>
+            </div>
+            <p class="dash-sub-note" id="dashCompletedWeekText">0 in the last 7 days</p>
+            <button type="button" class="text-btn dash-card-link" id="dashStatDiaryBtn">Open My Diary →</button>
+          </article>
+
+          <article class="view-card dash-stat-card" aria-labelledby="dashUpcomingHeading">
+            <div class="dash-card-head">
+              <h2 id="dashUpcomingHeading">Upcoming priorities</h2>
+              <span class="dash-stat-icon dash-icon-sky" aria-hidden="true">☾</span>
+            </div>
+            <div class="dash-big-row">
+              <strong class="dash-big-value" id="dashUpcomingCount">0</strong>
+              <span class="dash-big-caption">left for tomorrow</span>
+            </div>
+            <p class="dash-sub-note" id="dashPrioritySummaryText">Ready for a fresh start tomorrow</p>
+            <button type="button" class="text-btn dash-card-link" id="dashStatPrioritiesBtn">Plan tomorrow →</button>
+          </article>
+        </div>
+
+        <!-- Detail panels -->
+        <div class="dash-panels-grid">
+          <section class="view-card dash-panel" aria-labelledby="dashRecentTitle">
+            <div class="side-card-head dash-panel-head">
+              <div class="dash-title-group">
+                <h3 id="dashRecentTitle">Completed reflections</h3>
+                <span class="count-pill dash-count-badge" id="dashCompletedBadge">0</span>
+              </div>
+              <button type="button" class="text-btn" id="dashViewAllDiaryBtn">View all →</button>
+            </div>
+            <ul class="dash-reflection-list" id="dashCompletedList"></ul>
+            <div class="dash-empty" id="dashCompletedEmpty" hidden>
+              <p>No completed reflections yet. A few honest lines tonight is a lovely place to start.</p>
+              <button type="button" class="btn btn-primary btn-sm" id="dashFirstReflectionBtn">Write your first reflection</button>
+            </div>
+          </section>
+
+          <section class="view-card dash-panel" aria-labelledby="dashPriorityListTitle">
+            <div class="side-card-head dash-panel-head">
+              <div class="dash-title-group">
+                <h3 id="dashPriorityListTitle">Upcoming priorities</h3>
+                <span class="count-pill dash-count-badge" id="dashUpcomingBadge">0</span>
+              </div>
+              <button type="button" class="text-btn" id="dashManagePrioritiesBtn">Manage →</button>
+            </div>
+            <p class="dash-panel-sub" id="dashPrioritiesForDate">For tomorrow</p>
+
+            <form class="dash-quick-add" id="dashPriorityForm">
+              <label class="sr-only" for="dashPriorityInput">Quick add a priority for tomorrow</label>
+              <input type="text" id="dashPriorityInput" class="text-input" placeholder="Quick add a priority..." maxlength="140" autocomplete="off">
+              <button type="submit" class="btn btn-primary btn-sm">Add</button>
+            </form>
+
+            <ul class="dash-priority-list" id="dashPrioritiesList"></ul>
+            <div class="dash-empty" id="dashPrioritiesEmpty" hidden>
+              <p id="dashPrioritiesEmptyText">No upcoming priorities yet. Add one above to plan a lighter tomorrow.</p>
+            </div>
+            <p class="dash-foot-note" id="dashPrioritiesFootNote" hidden></p>
+          </section>
+        </div>
+
+        <!-- Stories digest -->
+        <div class="dash-stories-divider">
+          <h2 id="dashStoriesHeading">Tonight's stories</h2>
+          <span class="dash-stories-note">Unwind with your evening briefing</span>
+        </div>
+
+        <div class="hero-banner stories-banner">
+          <div class="hero-copy">
+            <p class="hero-eyebrow">
+              <span class="moon-dot" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"></path></svg>
+              </span>
+              Evening digest · Read at your own pace
+            </p>
+            <p class="stories-banner-title">Tonight's stories, <span class="gradient-text">softly delivered.</span></p>
+            <p class="hero-subtitle">Settle in and catch up at your own pace. Save favorites for later or open any story to start reading.</p>
             <div class="hero-chips">
               <span class="chip chip-lavender" id="statStories">9 stories</span>
               <span class="chip chip-sky" id="statMinutes">~26 min calm read</span>

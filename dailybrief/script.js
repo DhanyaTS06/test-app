@@ -262,6 +262,40 @@ const els = {
   savedList: document.getElementById("savedList"),
   savedEmpty: document.getElementById("savedEmpty"),
   topicList: document.getElementById("topicList"),
+  dashDateMonth: document.getElementById("dashDateMonth"),
+  dashDateDay: document.getElementById("dashDateDay"),
+  dashDateWeekday: document.getElementById("dashDateWeekday"),
+  dashDateFull: document.getElementById("dashDateFull"),
+  dashHeroReflectBtn: document.getElementById("dashHeroReflectBtn"),
+  dashHeroDiaryBtn: document.getElementById("dashHeroDiaryBtn"),
+  dashReflectionStatus: document.getElementById("dashReflectionStatus"),
+  dashReflectionPercent: document.getElementById("dashReflectionPercent"),
+  dashReflectionParts: document.getElementById("dashReflectionParts"),
+  dashReflectionBar: document.getElementById("dashReflectionBar"),
+  dashReflectionFill: document.getElementById("dashReflectionFill"),
+  dashWeekProgressText: document.getElementById("dashWeekProgressText"),
+  dashContinueBtn: document.getElementById("dashContinueBtn"),
+  dashCompletedTotal: document.getElementById("dashCompletedTotal"),
+  dashCompletedCaption: document.getElementById("dashCompletedCaption"),
+  dashCompletedWeekText: document.getElementById("dashCompletedWeekText"),
+  dashStatDiaryBtn: document.getElementById("dashStatDiaryBtn"),
+  dashUpcomingCount: document.getElementById("dashUpcomingCount"),
+  dashPrioritySummaryText: document.getElementById("dashPrioritySummaryText"),
+  dashStatPrioritiesBtn: document.getElementById("dashStatPrioritiesBtn"),
+  dashCompletedBadge: document.getElementById("dashCompletedBadge"),
+  dashCompletedList: document.getElementById("dashCompletedList"),
+  dashCompletedEmpty: document.getElementById("dashCompletedEmpty"),
+  dashFirstReflectionBtn: document.getElementById("dashFirstReflectionBtn"),
+  dashViewAllDiaryBtn: document.getElementById("dashViewAllDiaryBtn"),
+  dashUpcomingBadge: document.getElementById("dashUpcomingBadge"),
+  dashManagePrioritiesBtn: document.getElementById("dashManagePrioritiesBtn"),
+  dashPrioritiesForDate: document.getElementById("dashPrioritiesForDate"),
+  dashPriorityForm: document.getElementById("dashPriorityForm"),
+  dashPriorityInput: document.getElementById("dashPriorityInput"),
+  dashPrioritiesList: document.getElementById("dashPrioritiesList"),
+  dashPrioritiesEmpty: document.getElementById("dashPrioritiesEmpty"),
+  dashPrioritiesEmptyText: document.getElementById("dashPrioritiesEmptyText"),
+  dashPrioritiesFootNote: document.getElementById("dashPrioritiesFootNote"),
   reflectionDate: document.getElementById("reflectionDate"),
   moodGroup: document.getElementById("moodGroup"),
   promptWins: document.getElementById("promptWins"),
@@ -335,6 +369,7 @@ function switchView(view, { updateHash = true, scroll = true } = {}) {
     section.hidden = section.dataset.viewSection !== view;
   });
 
+  if (view === "dashboard") renderDashboardOverview();
   if (view === "reflection") {
     if (!els.reflectionDate.value) els.reflectionDate.value = getTodayKey();
     loadReflectionForDate(els.reflectionDate.value);
@@ -814,6 +849,7 @@ function saveReflection() {
   state.reflections[date] = { date, mood: state.reflectionMood, wins, challenges, note };
   saveJson(REFLECTIONS_KEY, state.reflections);
   els.reflectionStatus.textContent = `Saved to My Diary ✓ (${formatDisplayDate(date, { month: "short", day: "numeric" })})`;
+  renderDashboardOverview();
 }
 
 /* ---------- My Diary ---------- */
@@ -936,6 +972,7 @@ function renderDiary() {
       saveJson(REFLECTIONS_KEY, state.reflections);
       state.expandedDiary.delete(entry.date);
       renderDiary();
+      renderDashboardOverview();
       if (els.reflectionDate.value === entry.date) loadReflectionForDate(entry.date);
     });
 
@@ -1068,9 +1105,194 @@ function renderWeeklySummary() {
   });
 }
 
+/* ---------- Dashboard overview ---------- */
+function openTodayReflection() {
+  els.reflectionDate.value = getTodayKey();
+  switchView("reflection");
+}
+
+function renderDashboardOverview() {
+  const now = new Date();
+  const todayKey = getTodayKey();
+  const todayEntry = state.reflections[todayKey] || null;
+
+  // Today's date card
+  els.dashDateMonth.textContent = now.toLocaleDateString(undefined, { month: "long" });
+  els.dashDateDay.textContent = String(now.getDate());
+  els.dashDateWeekday.textContent = now.toLocaleDateString(undefined, { weekday: "long" });
+  els.dashDateFull.textContent = formatDisplayDate(todayKey, { month: "long", day: "numeric", year: "numeric" });
+  els.dashHeroReflectBtn.textContent = todayEntry ? "Edit today's reflection" : "Write today's reflection";
+
+  // Reflection progress: mood + 3 prompts (4 parts)
+  const parts = todayEntry
+    ? [
+        Boolean(todayEntry.mood),
+        Boolean(todayEntry.wins && todayEntry.wins.trim()),
+        Boolean(todayEntry.challenges && todayEntry.challenges.trim()),
+        Boolean(todayEntry.note && todayEntry.note.trim())
+      ]
+    : [false, false, false, false];
+  const filledCount = parts.filter(Boolean).length;
+  const percent = Math.round((filledCount / parts.length) * 100);
+
+  els.dashReflectionPercent.textContent = `${percent}%`;
+  els.dashReflectionParts.textContent = todayEntry
+    ? `${filledCount} of ${parts.length} parts complete today`
+    : "Mood + 3 gentle prompts";
+  els.dashReflectionFill.style.width = `${percent}%`;
+  els.dashReflectionBar.setAttribute("aria-valuenow", String(percent));
+
+  els.dashReflectionStatus.classList.remove("is-done", "is-progress");
+  if (filledCount === parts.length) {
+    els.dashReflectionStatus.textContent = "Completed ✓";
+    els.dashReflectionStatus.classList.add("is-done");
+  } else if (todayEntry || filledCount > 0) {
+    els.dashReflectionStatus.textContent = "In progress";
+    els.dashReflectionStatus.classList.add("is-progress");
+  } else {
+    els.dashReflectionStatus.textContent = "Not started";
+  }
+
+  els.dashContinueBtn.textContent = todayEntry ? "Open today's reflection →" : "Start today's reflection →";
+
+  // Weekly activity
+  const weekKeys = getLast7DateKeys();
+  const weekCount = weekKeys.filter((key) => state.reflections[key]).length;
+  const streak = computeStreak();
+  els.dashWeekProgressText.textContent = `${weekCount} of the last 7 days reflected${streak > 1 ? ` · ${streak}-day streak` : ""}`;
+
+  // Completed reflections summary
+  const allEntries = getSortedReflections();
+  els.dashCompletedTotal.textContent = String(allEntries.length);
+  els.dashCompletedCaption.textContent = allEntries.length === 1 ? "reflection saved" : "reflections saved";
+  els.dashCompletedWeekText.textContent = `${weekCount} in the last 7 days`;
+  els.dashCompletedBadge.textContent = String(allEntries.length);
+
+  // Upcoming priorities summary
+  const pending = state.priorities.filter((p) => !p.done);
+  const doneCount = state.priorities.length - pending.length;
+  els.dashUpcomingCount.textContent = String(pending.length);
+  els.dashUpcomingBadge.textContent = String(pending.length);
+  els.dashPrioritySummaryText.textContent = doneCount > 0
+    ? `${doneCount} ${doneCount === 1 ? "priority" : "priorities"} already completed`
+    : "Ready for a fresh start tomorrow";
+
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  els.dashPrioritiesForDate.textContent = `Planned for ${formatDisplayDate(toDateKey(tomorrow), { weekday: "long", month: "short", day: "numeric" })}`;
+
+  // Completed reflections list (most recent 4)
+  els.dashCompletedList.innerHTML = "";
+  const recent = allEntries.slice(0, 4);
+  els.dashCompletedEmpty.hidden = recent.length > 0;
+
+  recent.forEach((entry) => {
+    const li = document.createElement("li");
+    li.className = "dash-reflection-item";
+
+    const info = document.createElement("div");
+    info.className = "dash-reflection-info";
+
+    const meta = document.createElement("div");
+    meta.className = "dash-reflection-meta";
+    const dateSpan = document.createElement("span");
+    dateSpan.className = "dash-reflection-date";
+    dateSpan.textContent = entry.date === todayKey ? "Today" : formatDisplayDate(entry.date, { weekday: "short", month: "short", day: "numeric" });
+    meta.appendChild(dateSpan);
+
+    const mood = findMood(entry.mood);
+    if (mood) {
+      const moodSpan = document.createElement("span");
+      moodSpan.className = "mood-badge dash-mood-badge";
+      moodSpan.textContent = `${mood.emoji} ${mood.label}`;
+      meta.appendChild(moodSpan);
+    }
+
+    const snippet = document.createElement("p");
+    snippet.className = "dash-reflection-snippet";
+    snippet.textContent = getEntrySnippet(entry, 130) || "Reflection saved";
+
+    info.append(meta, snippet);
+
+    const openBtn = document.createElement("button");
+    openBtn.type = "button";
+    openBtn.className = "btn btn-subtle btn-xs";
+    openBtn.textContent = "Open";
+    openBtn.setAttribute("aria-label", `Open reflection from ${formatDisplayDate(entry.date)}`);
+    openBtn.addEventListener("click", () => {
+      state.expandedDiary.add(entry.date);
+      switchView("diary");
+    });
+
+    li.append(info, openBtn);
+    els.dashCompletedList.appendChild(li);
+  });
+
+  // Upcoming priorities list
+  els.dashPrioritiesList.innerHTML = "";
+  els.dashPrioritiesEmpty.hidden = pending.length > 0;
+  if (pending.length === 0) {
+    els.dashPrioritiesEmptyText.textContent = doneCount > 0
+      ? "Every priority for tomorrow is checked off. Lovely work!"
+      : "No upcoming priorities yet. Add one above to plan a lighter tomorrow.";
+  }
+
+  pending.forEach((item) => {
+    const li = document.createElement("li");
+    li.className = "priority-item dash-priority-item";
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.className = "priority-checkbox";
+    checkbox.checked = false;
+    checkbox.setAttribute("aria-label", `Mark "${item.text}" as done`);
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) {
+        item.done = true;
+        savePriorities();
+        renderPriorities();
+      }
+    });
+
+    const text = document.createElement("span");
+    text.className = "priority-text";
+    text.textContent = item.text;
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "saved-remove";
+    removeBtn.textContent = "×";
+    removeBtn.setAttribute("aria-label", `Delete priority "${item.text}"`);
+    removeBtn.title = "Delete";
+    removeBtn.addEventListener("click", () => {
+      state.priorities = state.priorities.filter((p) => p.id !== item.id);
+      savePriorities();
+      renderPriorities();
+    });
+
+    li.append(checkbox, text, removeBtn);
+    els.dashPrioritiesList.appendChild(li);
+  });
+
+  els.dashPrioritiesFootNote.hidden = doneCount === 0;
+  els.dashPrioritiesFootNote.textContent = `${doneCount} completed ${doneCount === 1 ? "task is" : "tasks are"} saved under Manage.`;
+}
+
 /* ---------- Tomorrow's Priorities ---------- */
 function savePriorities() {
   saveJson(PRIORITIES_KEY, state.priorities);
+}
+
+function addPriority(text) {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  state.priorities.push({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    text: trimmed,
+    done: false
+  });
+  savePriorities();
+  renderPriorities();
+  return true;
 }
 
 function renderPriorities() {
@@ -1121,6 +1343,7 @@ function renderPriorities() {
   const doneCount = state.priorities.filter((p) => p.done).length;
   els.prioritySummary.textContent = `${doneCount} of ${total} completed`;
   els.clearCompletedBtn.disabled = doneCount === 0;
+  renderDashboardOverview();
 }
 
 /* ---------- Events ---------- */
@@ -1226,20 +1449,36 @@ function initEvents() {
   // Priorities events
   els.priorityForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    const text = els.priorityInput.value.trim();
-    if (!text) {
+    if (!els.priorityInput.value.trim()) {
       els.priorityInput.focus();
       return;
     }
-    state.priorities.push({
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      text,
-      done: false
-    });
+    addPriority(els.priorityInput.value);
     els.priorityInput.value = "";
-    savePriorities();
-    renderPriorities();
     els.priorityInput.focus();
+  });
+
+  // Dashboard overview events
+  els.dashHeroReflectBtn.addEventListener("click", openTodayReflection);
+  els.dashContinueBtn.addEventListener("click", openTodayReflection);
+  els.dashFirstReflectionBtn.addEventListener("click", openTodayReflection);
+
+  els.dashHeroDiaryBtn.addEventListener("click", () => switchView("diary"));
+  els.dashStatDiaryBtn.addEventListener("click", () => switchView("diary"));
+  els.dashViewAllDiaryBtn.addEventListener("click", () => switchView("diary"));
+
+  els.dashStatPrioritiesBtn.addEventListener("click", () => switchView("priorities"));
+  els.dashManagePrioritiesBtn.addEventListener("click", () => switchView("priorities"));
+
+  els.dashPriorityForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!els.dashPriorityInput.value.trim()) {
+      els.dashPriorityInput.focus();
+      return;
+    }
+    addPriority(els.dashPriorityInput.value);
+    els.dashPriorityInput.value = "";
+    els.dashPriorityInput.focus();
   });
 
   els.clearCompletedBtn.addEventListener("click", () => {
