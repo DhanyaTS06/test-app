@@ -309,6 +309,7 @@ const state = {
   activeStoryId: null,
   reflections: initialReflections,
   reflectionMood: "",
+  diaryQuickFilter: "",
   expandedDiary: new Set(),
   priorities: loadPriorities()
 };
@@ -409,8 +410,11 @@ const els = {
   timerPauseBtn: document.getElementById("timerPauseBtn"),
   timerResetBtn: document.getElementById("timerResetBtn"),
   diarySearch: document.getElementById("diarySearch"),
+  diarySearchClear: document.getElementById("diarySearchClear"),
   diaryCount: document.getElementById("diaryCount"),
   diaryFilterStatus: document.getElementById("diaryFilterStatus"),
+  diaryFilterText: document.getElementById("diaryFilterText"),
+  diaryFilterClear: document.getElementById("diaryFilterClear"),
   diaryWriteBtn: document.getElementById("diaryWriteBtn"),
   diaryList: document.getElementById("diaryList"),
   diaryEmpty: document.getElementById("diaryEmpty"),
@@ -1510,6 +1514,121 @@ function deleteReflectionEntry(dateKey) {
   return true;
 }
 
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function getDiaryQueryTokens(query) {
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .map((token) => token.replace(/^[.,;:!?"'()[\]]+|[.,;:!?"'()[\]]+$/g, ""))
+    .filter(Boolean);
+}
+
+function getEntrySearchHaystack(entry) {
+  const [year, month, day] = entry.date.split("-").map(Number);
+  const pad = (n) => String(n).padStart(2, "0");
+  const dateObj = parseDateKey(entry.date);
+  const monthShort = dateObj.toLocaleDateString("en-US", { month: "short" });
+  const monthLong = dateObj.toLocaleDateString("en-US", { month: "long" });
+  const mood = findMood(entry.mood);
+
+  const dateVariants = [
+    entry.date,
+    `${year}/${pad(month)}/${pad(day)}`,
+    `${month}/${day}/${year}`,
+    `${month}/${day}`,
+    `${day}/${month}/${year}`,
+    `${day}/${month}`,
+    `${month}-${day}-${year}`,
+    `${day}-${month}-${year}`,
+    `${month}-${day}`,
+    `${day}-${month}`,
+    `${year}${pad(month)}${pad(day)}`,
+    `${monthShort} ${day}`,
+    `${monthLong} ${day}`,
+    `${day} ${monthShort}`,
+    `${day} ${monthLong}`,
+    `${monthShort} ${day} ${year}`,
+    `${monthLong} ${day} ${year}`,
+    `${day} ${monthShort} ${year}`,
+    formatDisplayDate(entry.date),
+    formatFullReflectionDate(entry.date),
+    getRelativeDayLabel(entry.date)
+  ];
+
+  return [
+    ...dateVariants,
+    mood ? mood.label : "",
+    entry.wins,
+    entry.challenges,
+    entry.note
+  ]
+    .filter(Boolean)
+    .join(" \n ")
+    .toLowerCase();
+}
+
+function getDiaryWeekStartKey() {
+  const start = parseDateKey(getTodayKey());
+  start.setDate(start.getDate() - 6);
+  return toDateKey(start);
+}
+
+function entryMatchesQuickFilter(entry, filter) {
+  if (!filter) return true;
+  const todayKey = getTodayKey();
+  if (filter === "today") return entry.date === todayKey;
+  if (filter === "yesterday") {
+    const y = parseDateKey(todayKey);
+    y.setDate(y.getDate() - 1);
+    return entry.date === toDateKey(y);
+  }
+  if (filter === "week") {
+    return entry.date >= getDiaryWeekStartKey() && entry.date <= todayKey;
+  }
+  return true;
+}
+
+function getDiaryQuickFilterLabel(filter) {
+  if (filter === "today") return "Today";
+  if (filter === "yesterday") return "Yesterday";
+  if (filter === "week") return "Last 7 days";
+  return "";
+}
+
+function appendTextWithHighlights(el, text, tokens) {
+  const usable = tokens
+    .filter((t) => t.length >= 2 && /[\p{L}\p{N}]/u.test(t))
+    .sort((a, b) => b.length - a.length);
+
+  if (!usable.length) {
+    el.textContent = text;
+    return;
+  }
+
+  const pattern = new RegExp("(" + usable.map(escapeRegExp).join("|") + ")", "gi");
+  const parts = text.split(pattern);
+  parts.forEach((part, index) => {
+    if (!part) return;
+    if (index % 2 === 1) {
+      const mark = document.createElement("mark");
+      mark.className = "diary-hit";
+      mark.textContent = part;
+      el.appendChild(mark);
+    } else {
+      el.appendChild(document.createTextNode(part));
+    }
+  });
+}
+
+function clearDiarySearch() {
+  els.diarySearch.value = "";
+  state.diaryQuickFilter = "";
+  renderDiary();
+}
+
 function renderDiary() {
   // Always read straight from localStorage so My Diary shows every saved reflection.
   state.reflections = loadStoredReflections();
@@ -1522,52 +1641,65 @@ function renderDiary() {
   }
   els.diaryList.innerHTML = "";
 
+  if (els.diarySearchClear) {
+    els.diarySearchClear.hidden = els.diarySearch.value.length === 0;
+  }
+  document.querySelectorAll("[data-diary-filter]").forEach((chip) => {
+    const active = (chip.dataset.diaryFilter || "") === state.diaryQuickFilter;
+    chip.setAttribute("aria-pressed", String(active));
+    chip.classList.toggle("is-active", active);
+  });
+
   els.diaryEmpty.hidden = allEntries.length > 0;
   if (!allEntries.length) {
     els.diaryFilterStatus.hidden = true;
-    els.diaryFilterStatus.textContent = "";
+    if (els.diaryFilterText) els.diaryFilterText.textContent = "";
     return;
   }
 
   const rawQuery = els.diarySearch.value.trim();
-  const query = rawQuery.toLowerCase();
+  const tokens = getDiaryQueryTokens(rawQuery);
+  const quickFilter = state.diaryQuickFilter;
+  const hasFilter = Boolean(rawQuery || quickFilter);
+
   const filtered = allEntries.filter((entry) => {
-    if (!query) return true;
-    const mood = findMood(entry.mood);
-    const haystack = [
-      entry.date,
-      formatDisplayDate(entry.date),
-      formatFullReflectionDate(entry.date),
-      getRelativeDayLabel(entry.date),
-      mood ? mood.label : "",
-      entry.wins,
-      entry.challenges,
-      entry.note
-    ].join(" ").toLowerCase();
-    return haystack.includes(query);
+    if (!entryMatchesQuickFilter(entry, quickFilter)) return false;
+    if (!tokens.length) return true;
+    const haystack = getEntrySearchHaystack(entry);
+    return tokens.every((token) => haystack.includes(token));
   });
 
-  els.diaryFilterStatus.hidden = !query;
-  els.diaryFilterStatus.textContent = query
-    ? `Showing ${filtered.length} of ${allEntries.length} saved ${allEntries.length === 1 ? "reflection" : "reflections"} for "${rawQuery}".`
-    : "";
+  els.diaryFilterStatus.hidden = !hasFilter;
+  if (hasFilter && els.diaryFilterText) {
+    const parts = [];
+    const quickLabel = getDiaryQuickFilterLabel(quickFilter);
+    if (quickLabel) parts.push(quickLabel);
+    if (rawQuery) parts.push(`"${rawQuery}"`);
+    els.diaryFilterText.textContent =
+      `Showing ${filtered.length} of ${allEntries.length} saved ${allEntries.length === 1 ? "reflection" : "reflections"}` +
+      (parts.length ? ` matching ${parts.join(" and ")}` : "") + ".";
+  }
 
   if (!filtered.length) {
     const box = document.createElement("div");
     box.className = "diary-no-results";
     const msg = document.createElement("p");
     msg.className = "diary-no-results-text";
-    msg.textContent = `No diary entries match "${rawQuery}".`;
+    msg.textContent = rawQuery
+      ? `No saved reflections match "${rawQuery}"${quickFilter ? ` in ${getDiaryQuickFilterLabel(quickFilter)}` : ""}.`
+      : `No saved reflections fall in ${getDiaryQuickFilterLabel(quickFilter)}.`;
+    const hint = document.createElement("p");
+    hint.className = "diary-no-results-hint";
+    hint.textContent = "Try a different keyword or another date format (for example 2026-12-28, 12/28/2026, or Dec 28).";
     const clearBtn = document.createElement("button");
     clearBtn.type = "button";
-    clearBtn.className = "btn btn-primary btn-sm";
+    clearBtn.className = "btn btn-primary btn-sm diary-clear-search-btn";
     clearBtn.textContent = "Clear search";
     clearBtn.addEventListener("click", () => {
-      els.diarySearch.value = "";
-      renderDiary();
+      clearDiarySearch();
       els.diarySearch.focus();
     });
-    box.append(msg, clearBtn);
+    box.append(msg, hint, clearBtn);
     els.diaryList.appendChild(box);
     return;
   }
@@ -1648,7 +1780,7 @@ function renderDiary() {
       const p = document.createElement("p");
       const trimmed = typeof text === "string" ? text.trim() : "";
       if (trimmed) {
-        p.textContent = trimmed;
+        appendTextWithHighlights(p, trimmed, rawQuery ? tokens : []);
       } else {
         p.className = "diary-answer-empty";
         p.textContent = "No answer recorded for this question.";
@@ -1717,6 +1849,7 @@ function renderDiary() {
 
 function openDiaryEntry(dateKey) {
   els.diarySearch.value = "";
+  state.diaryQuickFilter = "";
   switchView("diary", { scroll: false });
   const card = els.diaryList.querySelector(`.diary-card[data-entry-date="${dateKey}"]`);
   if (card) {
@@ -2260,6 +2393,32 @@ function initEvents() {
   els.diaryWriteBtn.addEventListener("click", openTodayReflection);
   els.writeFirstEntryBtn.addEventListener("click", openTodayReflection);
   els.diarySearch.addEventListener("input", renderDiary);
+  els.diarySearch.addEventListener("search", renderDiary);
+  els.diarySearch.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && (els.diarySearch.value || state.diaryQuickFilter)) {
+      event.preventDefault();
+      event.stopPropagation();
+      clearDiarySearch();
+    }
+  });
+  if (els.diarySearchClear) {
+    els.diarySearchClear.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      els.diarySearch.value = "";
+      renderDiary();
+      els.diarySearch.focus();
+    });
+  }
+  if (els.diaryFilterClear) {
+    els.diaryFilterClear.addEventListener("click", clearDiarySearch);
+  }
+  document.querySelectorAll("[data-diary-filter]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      state.diaryQuickFilter = chip.dataset.diaryFilter || "";
+      renderDiary();
+    });
+  });
 
   // Weekly events
   els.weeklyStartBtn.addEventListener("click", () => switchView("reflection"));

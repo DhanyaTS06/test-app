@@ -465,19 +465,34 @@
             <p class="view-subtitle">Every saved reflection with its date and all three answers — stored privately in your browser, newest first.</p>
             <p class="diary-count-pill" id="diaryCount" aria-live="polite">0 entries saved</p>
           </div>
-          <div class="diary-toolbar">
+          <button type="button" class="btn btn-primary diary-write-btn" id="diaryWriteBtn">Write today's reflection</button>
+        </div>
+
+        <div class="diary-search-panel" role="search" aria-label="Search saved reflections">
+          <div class="diary-search-row">
             <label class="search-box diary-search" for="diarySearch">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="7"></circle>
                 <path d="m20 20-3.5-3.5"></path>
               </svg>
-              <input type="search" id="diarySearch" placeholder="Search dates or answers..." autocomplete="off" aria-label="Search diary entries">
+              <input type="search" id="diarySearch" placeholder="Search by keyword or date (e.g. calm, 2026-12-28, Dec 28)..." autocomplete="off" aria-label="Search saved reflections by keyword or date">
+              <button type="button" class="diary-search-clear" id="diarySearchClear" aria-label="Clear search input" title="Clear search" hidden>&times;</button>
             </label>
-            <button type="button" class="btn btn-primary diary-write-btn" id="diaryWriteBtn">Write today's reflection</button>
           </div>
+          <div class="diary-filter-chips" role="group" aria-label="Quick date filters">
+            <span class="diary-chip-label">Date:</span>
+            <button type="button" class="diary-chip" data-diary-filter="" aria-pressed="true">All dates</button>
+            <button type="button" class="diary-chip" data-diary-filter="today" aria-pressed="false">Today</button>
+            <button type="button" class="diary-chip" data-diary-filter="yesterday" aria-pressed="false">Yesterday</button>
+            <button type="button" class="diary-chip" data-diary-filter="week" aria-pressed="false">Last 7 days</button>
+          </div>
+          <p class="diary-search-hint">Find saved reflections by any word in your answers or mood, or by date (YYYY-MM-DD, MM/DD/YYYY, or “Dec 28”). Separate multiple keywords with spaces.</p>
         </div>
 
-        <p class="diary-filter-status" id="diaryFilterStatus" aria-live="polite" hidden></p>
+        <div class="diary-filter-status" id="diaryFilterStatus" aria-live="polite" hidden>
+          <span id="diaryFilterText"></span>
+          <button type="button" class="btn btn-subtle btn-xs" id="diaryFilterClear">Clear search</button>
+        </div>
 
         <div class="diary-list" id="diaryList"></div>
 
