@@ -214,9 +214,74 @@ function findMood(id) {
   return MOODS.find((m) => m.id === id) || null;
 }
 
+function formatFullReflectionDate(dateKey) {
+  return formatDisplayDate(dateKey, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric"
+  });
+}
+
+function isValidDateKey(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = parseDateKey(value);
+  return !Number.isNaN(parsed.getTime()) && toDateKey(parsed) === value;
+}
+
+function normalizeReflectionEntry(rawEntry, fallbackDate = "") {
+  if (!rawEntry || typeof rawEntry !== "object") return null;
+  const date = isValidDateKey(rawEntry.date) ? rawEntry.date : fallbackDate;
+  if (!isValidDateKey(date)) return null;
+
+  const wins = typeof rawEntry.wins === "string" ? rawEntry.wins : "";
+  const challenges = typeof rawEntry.challenges === "string" ? rawEntry.challenges : "";
+  const note = typeof rawEntry.note === "string" ? rawEntry.note : "";
+  const mood = typeof rawEntry.mood === "string" ? rawEntry.mood : "";
+  const savedAt =
+    typeof rawEntry.savedAt === "string" && rawEntry.savedAt
+      ? rawEntry.savedAt
+      : new Date().toISOString();
+  const createdAt =
+    typeof rawEntry.createdAt === "string" && rawEntry.createdAt
+      ? rawEntry.createdAt
+      : savedAt;
+  const updatedAt =
+    typeof rawEntry.updatedAt === "string" && rawEntry.updatedAt
+      ? rawEntry.updatedAt
+      : savedAt;
+
+  return {
+    date,
+    dateLabel: formatFullReflectionDate(date),
+    mood,
+    wins,
+    challenges,
+    note,
+    answers: {
+      whatWentWell: wins,
+      whatDidNotGoWell: challenges,
+      whatCanIImproveTomorrow: note
+    },
+    createdAt,
+    savedAt,
+    updatedAt
+  };
+}
+
 /* ---------- State & DOM references ---------- */
 const savedRaw = loadJson(REFLECTIONS_KEY, {});
-const initialReflections = savedRaw && !Array.isArray(savedRaw) ? savedRaw : {};
+const initialReflections = {};
+if (savedRaw && typeof savedRaw === "object" && !Array.isArray(savedRaw)) {
+  Object.entries(savedRaw).forEach(([key, rawEntry]) => {
+    const normalized = normalizeReflectionEntry(rawEntry, key);
+    if (!normalized) return;
+    const prev = initialReflections[normalized.date];
+    if (!prev || String(normalized.savedAt) >= String(prev.savedAt)) {
+      initialReflections[normalized.date] = normalized;
+    }
+  });
+}
 
 const state = {
   view: "dashboard",
@@ -311,6 +376,10 @@ const els = {
   errorWins: document.getElementById("errorWins"),
   errorChallenges: document.getElementById("errorChallenges"),
   errorNote: document.getElementById("errorNote"),
+  reflectionEditBanner: document.getElementById("reflectionEditBanner"),
+  reflectionEditText: document.getElementById("reflectionEditText"),
+  reflectionUnsavedPill: document.getElementById("reflectionUnsavedPill"),
+  cancelEditReflectionBtn: document.getElementById("cancelEditReflectionBtn"),
   saveReflectionBtn: document.getElementById("saveReflectionBtn"),
   viewDiaryBtn: document.getElementById("viewDiaryBtn"),
   reflectionStatus: document.getElementById("reflectionStatus"),
@@ -391,6 +460,8 @@ function switchView(view, { updateHash = true, scroll = true } = {}) {
     if (!els.reflectionDate.value) els.reflectionDate.value = getTodayKey();
     if (els.reflectionDate.value !== reflectionFormDate) {
       loadReflectionForDate(els.reflectionDate.value);
+    } else {
+      syncReflectionEditModeUI();
     }
   }
   if (view === "diary") renderDiary();
@@ -916,6 +987,8 @@ function renderMoodButtons() {
     btn.addEventListener("click", () => {
       state.reflectionMood = state.reflectionMood === mood.id ? "" : mood.id;
       if (els.reflectionStatus.classList.contains("is-warning")) setReflectionStatus("");
+      resetSaveButtonFlash();
+      syncReflectionEditModeUI();
       renderMoodButtons();
     });
     els.moodGroup.appendChild(btn);
@@ -994,6 +1067,63 @@ function validateReflectionForm() {
   return true;
 }
 
+let saveButtonResetTimer = null;
+
+function resetSaveButtonFlash() {
+  if (saveButtonResetTimer !== null) {
+    clearTimeout(saveButtonResetTimer);
+    saveButtonResetTimer = null;
+  }
+  els.saveReflectionBtn.classList.remove("is-saved");
+}
+
+function getReflectionFormValues() {
+  return {
+    wins: els.promptWins.value.trim(),
+    challenges: els.promptChallenges.value.trim(),
+    note: els.promptNote.value.trim(),
+    mood: state.reflectionMood || ""
+  };
+}
+
+function isReflectionFormDirty() {
+  const values = getReflectionFormValues();
+  const date = els.reflectionDate.value;
+  const saved = date ? state.reflections[date] : null;
+
+  if (!saved) {
+    return Boolean(values.wins || values.challenges || values.note || values.mood);
+  }
+
+  return (
+    (saved.wins || "").trim() !== values.wins ||
+    (saved.challenges || "").trim() !== values.challenges ||
+    (saved.note || "").trim() !== values.note ||
+    (saved.mood || "") !== values.mood
+  );
+}
+
+function syncReflectionEditModeUI() {
+  const date = els.reflectionDate.value;
+  const saved = date ? state.reflections[date] || null : null;
+  const dirty = isReflectionFormDirty();
+
+  els.reflectionEditBanner.hidden = !saved;
+  if (saved) {
+    const dateLabel = formatFullReflectionDate(saved.date);
+    els.reflectionEditBanner.classList.toggle("is-dirty", dirty);
+    els.reflectionUnsavedPill.hidden = !dirty;
+    els.reflectionEditText.textContent = dirty
+      ? `You have unsaved changes to the reflection for ${dateLabel}. Press Update reflection to save them.`
+      : `Editing the saved reflection for ${dateLabel}. Changes you make will update this entry.`;
+  }
+
+  if (saveButtonResetTimer === null) {
+    els.saveReflectionBtn.textContent = saved ? "Update reflection" : "Save reflection";
+    els.saveReflectionBtn.classList.remove("is-saved");
+  }
+}
+
 function handleReflectionFieldInput(rule) {
   if (rule.el.value.trim() !== "") {
     setFieldInvalid(rule, false);
@@ -1005,114 +1135,137 @@ function handleReflectionFieldInput(rule) {
   } else if (els.reflectionStatus.classList.contains("is-warning")) {
     setReflectionStatus("");
   }
+
+  resetSaveButtonFlash();
+  syncReflectionEditModeUI();
 }
 
 function loadReflectionForDate(dateKey) {
-  reflectionFormDate = dateKey;
-  els.reflectionDate.value = dateKey;
-  const entry = state.reflections[dateKey];
+  const key = isValidDateKey(dateKey) ? dateKey : getTodayKey();
+  reflectionFormDate = key;
+  els.reflectionDate.value = key;
+  const entry = state.reflections[key] || null;
   state.reflectionMood = entry && entry.mood ? entry.mood : "";
   els.promptWins.value = entry && entry.wins ? entry.wins : "";
   els.promptChallenges.value = entry && entry.challenges ? entry.challenges : "";
   els.promptNote.value = entry && entry.note ? entry.note : "";
   clearReflectionValidation();
+  resetSaveButtonFlash();
   renderMoodButtons();
+  syncReflectionEditModeUI();
 
   if (entry) {
     setReflectionStatus(
-      `Saved reflection for ${formatDisplayDate(dateKey, { month: "short", day: "numeric" })} loaded — edit any answer and press Save to update.`
+      `Loaded saved reflection for ${formatDisplayDate(key, { month: "short", day: "numeric" })} — edit any answer below and press Update reflection.`
     );
   } else {
     setReflectionStatus("");
   }
 }
 
-let saveButtonResetTimer = null;
+function openReflectionForEditing(dateKey) {
+  loadReflectionForDate(dateKey);
+  switchView("reflection");
+}
+
+function cancelReflectionEdit() {
+  const todayKey = getTodayKey();
+  const date = els.reflectionDate.value || reflectionFormDate || todayKey;
+  const saved = state.reflections[date];
+
+  if (saved && isReflectionFormDirty()) {
+    loadReflectionForDate(date);
+    setReflectionStatus(
+      `Unsaved changes discarded — restored saved answers for ${formatDisplayDate(date, { month: "short", day: "numeric" })}.`
+    );
+  } else if (date !== todayKey) {
+    loadReflectionForDate(todayKey);
+  } else {
+    loadReflectionForDate(date);
+  }
+}
 
 function saveReflection() {
   const todayKey = getTodayKey();
-  const date = els.reflectionDate.value || todayKey;
   els.reflectionDate.max = todayKey;
+  const date = els.reflectionDate.value;
 
-  // 1. Required-field validation
-  if (!validateReflectionForm()) return;
+  // 1. Date validation (never silently fall back to overwriting today's entry)
+  if (!isValidDateKey(date) || date > todayKey) {
+    setReflectionStatus("Please choose a valid reflection date (today or earlier) before saving.", "error");
+    els.reflectionDate.focus({ preventScroll: true });
+    return false;
+  }
 
-  const wins = els.promptWins.value.trim();
-  const challenges = els.promptChallenges.value.trim();
-  const note = els.promptNote.value.trim();
-  const dateLabel = parseDateKey(date).toLocaleDateString(undefined, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric"
-  });
+  // 2. Required-field validation
+  if (!validateReflectionForm()) return false;
 
-  // 2. Duplicate-submission guard (unless the existing entry was edited)
+  const { wins, challenges, note } = getReflectionFormValues();
+  const mood = state.reflectionMood || "";
+  const dateLabel = formatFullReflectionDate(date);
+
+  // 3. Duplicate-submission guard (unless the existing entry was edited)
   const existing = state.reflections[date] || null;
   if (existing) {
     const unchanged =
       (existing.wins || "").trim() === wins &&
       (existing.challenges || "").trim() === challenges &&
       (existing.note || "").trim() === note &&
-      (existing.mood || "") === (state.reflectionMood || "");
+      (existing.mood || "") === mood;
 
     if (unchanged) {
       setReflectionStatus(
-        `Not saved again — a reflection for ${dateLabel} already exists. Edit an answer above (or click Edit in My Diary) to update it.`,
+        `Not saved again — a reflection for ${dateLabel} already exists. Edit an answer above and press Update reflection to change it.`,
         "warning"
       );
-      return;
+      syncReflectionEditModeUI();
+      return false;
     }
   }
 
-  const hadPrevious = Object.prototype.hasOwnProperty.call(state.reflections, date);
-  const previousEntry = state.reflections[date];
-
-  const entry = {
-    date,
-    dateLabel,
-    mood: state.reflectionMood,
-    wins,
-    challenges,
-    note,
-    answers: {
-      whatWentWell: wins,
-      whatDidNotGoWell: challenges,
-      whatCanIImproveTomorrow: note
+  const nowIso = new Date().toISOString();
+  const entry = normalizeReflectionEntry(
+    {
+      date,
+      mood,
+      wins,
+      challenges,
+      note,
+      createdAt: existing && existing.createdAt ? existing.createdAt : nowIso,
+      savedAt: nowIso,
+      updatedAt: nowIso
     },
-    savedAt: new Date().toISOString()
-  };
+    date
+  );
 
-  state.reflections[date] = entry;
-  const persisted = saveJson(REFLECTIONS_KEY, state.reflections);
-
-  if (!persisted) {
-    if (hadPrevious) state.reflections[date] = previousEntry;
-    else delete state.reflections[date];
+  const nextReflections = { ...state.reflections, [date]: entry };
+  if (!saveJson(REFLECTIONS_KEY, nextReflections)) {
     setReflectionStatus("Couldn't save — browser localStorage is unavailable or full.", "error");
-    return;
+    return false;
   }
+  state.reflections = nextReflections;
 
   reflectionFormDate = date;
   els.reflectionDate.value = date;
   setReflectionStatus(
     existing
-      ? `Updated reflection for ${dateLabel} ✓ (localStorage)`
+      ? `Updated reflection for ${dateLabel} ✓ Changes saved to localStorage.`
       : `Saved for ${dateLabel} ✓ (in localStorage)`
   );
 
+  resetSaveButtonFlash();
+  syncReflectionEditModeUI();
   els.saveReflectionBtn.textContent = existing ? "Updated ✓" : "Saved ✓";
   els.saveReflectionBtn.classList.add("is-saved");
-  if (saveButtonResetTimer !== null) clearTimeout(saveButtonResetTimer);
   saveButtonResetTimer = setTimeout(() => {
-    els.saveReflectionBtn.textContent = "Save reflection";
-    els.saveReflectionBtn.classList.remove("is-saved");
     saveButtonResetTimer = null;
+    syncReflectionEditModeUI();
   }, 1800);
 
   renderDiary();
   renderWeeklySummary();
   renderDashboardOverview();
+  return true;
 }
 
 /* ---------- Five-minute reflection timer ---------- */
@@ -1413,8 +1566,7 @@ function renderDiary() {
     editBtn.className = "btn btn-subtle btn-xs";
     editBtn.textContent = "Edit";
     editBtn.addEventListener("click", () => {
-      loadReflectionForDate(entry.date);
-      switchView("reflection");
+      openReflectionForEditing(entry.date);
     });
 
     const deleteBtn = document.createElement("button");
@@ -1426,6 +1578,7 @@ function renderDiary() {
       saveJson(REFLECTIONS_KEY, state.reflections);
       state.expandedDiary.delete(entry.date);
       renderDiary();
+      renderWeeklySummary();
       renderDashboardOverview();
       if (els.reflectionDate.value === entry.date) loadReflectionForDate(entry.date);
     });
@@ -1545,6 +1698,9 @@ function renderWeeklySummary() {
 
     left.append(meta, snippet);
 
+    const actions = document.createElement("div");
+    actions.className = "week-highlight-actions";
+
     const openBtn = document.createElement("button");
     openBtn.type = "button";
     openBtn.className = "text-btn";
@@ -1554,15 +1710,24 @@ function renderWeeklySummary() {
       switchView("diary");
     });
 
-    item.append(left, openBtn);
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "text-btn";
+    editBtn.textContent = "Edit";
+    editBtn.setAttribute("aria-label", `Edit reflection from ${formatDisplayDate(entry.date)}`);
+    editBtn.addEventListener("click", () => {
+      openReflectionForEditing(entry.date);
+    });
+
+    actions.append(openBtn, editBtn);
+    item.append(left, actions);
     els.weeklyHighlights.appendChild(item);
   });
 }
 
 /* ---------- Dashboard overview ---------- */
 function openTodayReflection() {
-  els.reflectionDate.value = getTodayKey();
-  switchView("reflection");
+  openReflectionForEditing(getTodayKey());
 }
 
 function renderDashboardOverview() {
@@ -1663,6 +1828,9 @@ function renderDashboardOverview() {
 
     info.append(meta, snippet);
 
+    const actions = document.createElement("div");
+    actions.className = "dash-reflection-actions";
+
     const openBtn = document.createElement("button");
     openBtn.type = "button";
     openBtn.className = "btn btn-subtle btn-xs";
@@ -1673,7 +1841,17 @@ function renderDashboardOverview() {
       switchView("diary");
     });
 
-    li.append(info, openBtn);
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "btn btn-subtle btn-xs";
+    editBtn.textContent = "Edit";
+    editBtn.setAttribute("aria-label", `Edit reflection from ${formatDisplayDate(entry.date)}`);
+    editBtn.addEventListener("click", () => {
+      openReflectionForEditing(entry.date);
+    });
+
+    actions.append(openBtn, editBtn);
+    li.append(info, actions);
     els.dashCompletedList.appendChild(li);
   });
 
@@ -1907,17 +2085,23 @@ function initEvents() {
 
   // Reflection events
   els.reflectionDate.addEventListener("change", () => {
-    if (els.reflectionDate.value) loadReflectionForDate(els.reflectionDate.value);
+    const value = els.reflectionDate.value;
+    const todayKey = getTodayKey();
+    if (value && isValidDateKey(value) && value <= todayKey) {
+      loadReflectionForDate(value);
+    } else {
+      els.reflectionDate.value = reflectionFormDate || todayKey;
+      syncReflectionEditModeUI();
+      setReflectionStatus("Please choose a valid reflection date (today or earlier).", "warning");
+    }
   });
   REFLECTION_FIELD_RULES.forEach((rule) => {
     rule.el.addEventListener("input", () => handleReflectionFieldInput(rule));
   });
   els.saveReflectionBtn.addEventListener("click", saveReflection);
+  els.cancelEditReflectionBtn.addEventListener("click", cancelReflectionEdit);
   els.viewDiaryBtn.addEventListener("click", () => switchView("diary"));
-  els.writeFirstEntryBtn.addEventListener("click", () => {
-    els.reflectionDate.value = getTodayKey();
-    switchView("reflection");
-  });
+  els.writeFirstEntryBtn.addEventListener("click", openTodayReflection);
   els.diarySearch.addEventListener("input", renderDiary);
 
   // Weekly events

@@ -2186,6 +2186,71 @@ body {
   font-weight: 600;
 }
 
+.reflection-edit-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin: -8px 0 20px;
+  padding: 12px 14px;
+  border: 1px solid var(--accent-border);
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+
+.reflection-edit-banner[hidden] {
+  display: none;
+}
+
+.reflection-edit-banner.is-dirty {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.reflection-edit-info {
+  flex: 1 1 230px;
+  min-width: 0;
+}
+
+.edit-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.unsaved-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--warning);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.unsaved-pill[hidden] {
+  display: none;
+}
+
+.reflection-edit-text {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+#cancelEditReflectionBtn {
+  flex-shrink: 0;
+}
+
 .field-group {
   margin-bottom: 20px;
 }
@@ -2722,6 +2787,14 @@ textarea.is-invalid:focus {
   font-size: 0.9rem;
 }
 
+.week-highlight-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .weekly-empty {
   padding: 20px 0 4px;
   color: var(--text-muted);
@@ -2957,6 +3030,19 @@ textarea.is-invalid:focus {
   .week-highlight {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .reflection-edit-banner {
+    margin-top: -4px;
+    padding: 12px;
+  }
+
+  .reflection-edit-info {
+    flex: 1 1 100%;
+  }
+
+  #cancelEditReflectionBtn {
+    width: 100%;
   }
 }
 
@@ -3243,6 +3329,14 @@ textarea.is-invalid:focus {
   flex-shrink: 0;
 }
 
+.dash-reflection-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .dash-quick-add {
   display: flex;
   gap: 10px;
@@ -3408,5 +3502,13 @@ textarea.is-invalid:focus {
 
   .dash-reflection-item {
     flex-direction: column;
+  }
+
+  .dash-reflection-actions {
+    width: 100%;
+  }
+
+  .dash-reflection-actions .btn {
+    flex: 1 1 auto;
   }
 }
