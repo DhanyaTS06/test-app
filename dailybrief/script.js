@@ -310,6 +310,13 @@ const els = {
   saveReflectionBtn: document.getElementById("saveReflectionBtn"),
   viewDiaryBtn: document.getElementById("viewDiaryBtn"),
   reflectionStatus: document.getElementById("reflectionStatus"),
+  reflectionTimerCard: document.getElementById("reflectionTimerCard"),
+  timerDisplay: document.getElementById("timerDisplay"),
+  timerRingProgress: document.getElementById("timerRingProgress"),
+  timerStatus: document.getElementById("timerStatus"),
+  timerStartBtn: document.getElementById("timerStartBtn"),
+  timerPauseBtn: document.getElementById("timerPauseBtn"),
+  timerResetBtn: document.getElementById("timerResetBtn"),
   diarySearch: document.getElementById("diarySearch"),
   diaryCount: document.getElementById("diaryCount"),
   diaryList: document.getElementById("diaryList"),
@@ -941,6 +948,185 @@ function saveReflection() {
   saveJson(REFLECTIONS_KEY, state.reflections);
   els.reflectionStatus.textContent = `Saved to My Diary ✓ (${formatDisplayDate(date, { month: "short", day: "numeric" })})`;
   renderDashboardOverview();
+}
+
+/* ---------- Five-minute reflection timer ---------- */
+const REFLECTION_TIMER_MS = 5 * 60 * 1000;
+const TIMER_RING_RADIUS = 52;
+const TIMER_RING_CIRCUMFERENCE = 2 * Math.PI * TIMER_RING_RADIUS;
+const BASE_DOCUMENT_TITLE = document.title;
+
+let timerRemainingMs = REFLECTION_TIMER_MS;
+let timerRunning = false;
+let timerEndTime = 0;
+let timerIntervalId = null;
+let timerLastTitle = "";
+
+function formatTimerClock(ms) {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function formatTimerAriaLabel(ms) {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  const parts = [];
+  if (mins > 0) parts.push(`${mins} minute${mins === 1 ? "" : "s"}`);
+  if (secs > 0) parts.push(`${secs} second${secs === 1 ? "" : "s"}`);
+  return `${parts.length ? parts.join(" ") : "0 seconds"} remaining`;
+}
+
+function updateTimerTabTitle() {
+  const clock = formatTimerClock(timerRemainingMs);
+  const nextTitle = timerRunning ? `${clock} · DailyBrief` : BASE_DOCUMENT_TITLE;
+  if (nextTitle !== timerLastTitle) {
+    document.title = nextTitle;
+    timerLastTitle = nextTitle;
+  }
+}
+
+function renderReflectionTimer() {
+  const remaining = timerRunning ? Math.max(0, timerEndTime - Date.now()) : timerRemainingMs;
+  const clockText = formatTimerClock(remaining);
+
+  if (els.timerDisplay.textContent !== clockText) {
+    els.timerDisplay.textContent = clockText;
+  }
+  els.timerDisplay.setAttribute("aria-label", formatTimerAriaLabel(remaining));
+
+  const progress = Math.min(1, Math.max(0, 1 - remaining / REFLECTION_TIMER_MS));
+  els.timerRingProgress.style.strokeDasharray = String(TIMER_RING_CIRCUMFERENCE);
+  els.timerRingProgress.style.strokeDashoffset = String(TIMER_RING_CIRCUMFERENCE * (1 - progress));
+
+  els.timerStartBtn.disabled = timerRunning || remaining <= 0;
+  els.timerPauseBtn.disabled = !timerRunning;
+  els.timerResetBtn.disabled = false;
+
+  els.reflectionTimerCard.classList.toggle("is-running", timerRunning);
+  els.reflectionTimerCard.classList.toggle("is-complete", !timerRunning && remaining <= 0);
+}
+
+function stopTimerInterval() {
+  if (timerIntervalId !== null) {
+    clearInterval(timerIntervalId);
+    timerIntervalId = null;
+  }
+}
+
+function tickReflectionTimer() {
+  if (!timerRunning) return;
+  timerRemainingMs = Math.max(0, timerEndTime - Date.now());
+  if (timerRemainingMs <= 0) {
+    completeReflectionTimer();
+    return;
+  }
+  renderReflectionTimer();
+  updateTimerTabTitle();
+}
+
+function startReflectionTimer() {
+  if (timerRunning) return;
+  if (timerRemainingMs <= 0) timerRemainingMs = REFLECTION_TIMER_MS;
+
+  const startingFresh = timerRemainingMs >= REFLECTION_TIMER_MS;
+  timerRunning = true;
+  timerEndTime = Date.now() + timerRemainingMs;
+
+  stopTimerInterval();
+  timerIntervalId = setInterval(tickReflectionTimer, 200);
+
+  els.timerStatus.textContent = startingFresh
+    ? "Timer running — settle into five quiet minutes."
+    : "Timer resumed — keep reflecting.";
+  renderReflectionTimer();
+  updateTimerTabTitle();
+}
+
+function pauseReflectionTimer() {
+  if (!timerRunning) return;
+  timerRemainingMs = Math.max(0, timerEndTime - Date.now());
+  timerRunning = false;
+  stopTimerInterval();
+
+  if (timerRemainingMs <= 0) {
+    completeReflectionTimer();
+    return;
+  }
+
+  els.timerStatus.textContent = "Timer paused — press Start whenever you're ready to continue.";
+  renderReflectionTimer();
+  updateTimerTabTitle();
+}
+
+function resetReflectionTimer() {
+  timerRunning = false;
+  stopTimerInterval();
+  timerRemainingMs = REFLECTION_TIMER_MS;
+
+  els.timerStatus.textContent = "Timer reset to 5 minutes — ready when you are.";
+  renderReflectionTimer();
+  updateTimerTabTitle();
+}
+
+function playTimerChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = [523.25, 659.25, 783.99];
+    notes.forEach((freq, index) => {
+      const startAt = ctx.currentTime + index * 0.32;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, startAt);
+      gain.gain.exponentialRampToValueAtTime(0.06, startAt + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 1.2);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(startAt);
+      osc.stop(startAt + 1.25);
+    });
+    setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 2200);
+  } catch {
+    // Audio is optional — ignore environments without an audio device.
+  }
+}
+
+function completeReflectionTimer() {
+  timerRunning = false;
+  stopTimerInterval();
+  timerRemainingMs = 0;
+
+  els.timerStatus.textContent = "Time's up — take one slow breath. You made space for yourself tonight ✨";
+  renderReflectionTimer();
+  updateTimerTabTitle();
+  playTimerChime();
+}
+
+function initReflectionTimer() {
+  els.timerRingProgress.style.strokeDasharray = String(TIMER_RING_CIRCUMFERENCE);
+  els.timerRingProgress.style.strokeDashoffset = String(TIMER_RING_CIRCUMFERENCE);
+
+  els.timerStartBtn.addEventListener("click", startReflectionTimer);
+  els.timerPauseBtn.addEventListener("click", pauseReflectionTimer);
+  els.timerResetBtn.addEventListener("click", resetReflectionTimer);
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && timerRunning) tickReflectionTimer();
+  });
+  window.addEventListener("focus", () => {
+    if (timerRunning) tickReflectionTimer();
+  });
+
+  renderReflectionTimer();
+  updateTimerTabTitle();
 }
 
 /* ---------- My Diary ---------- */
@@ -1634,3 +1820,4 @@ if (Object.values(VIEW_SLUGS).includes(window.location.hash.replace(/^#/, ""))) 
 }
 initEvents();
 initDateAutoRefresh();
+initReflectionTimer();

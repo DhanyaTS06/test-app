@@ -334,6 +334,49 @@
           <p class="view-subtitle">Three simple questions to close your day with clarity. Your saved reflections appear in My Diary and Weekly Summary.</p>
         </div>
 
+        <section class="view-card reflection-timer-card" id="reflectionTimerCard" aria-labelledby="timerCardTitle">
+          <div class="timer-main">
+            <div class="timer-ring-wrap">
+              <svg class="timer-ring" viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="timer-ring-track" cx="60" cy="60" r="52"></circle>
+                <circle class="timer-ring-progress" id="timerRingProgress" cx="60" cy="60" r="52"></circle>
+              </svg>
+              <div class="timer-center">
+                <span class="timer-display" id="timerDisplay" role="timer" aria-label="5 minutes remaining">05:00</span>
+              </div>
+            </div>
+
+            <div class="timer-info">
+              <p class="timer-eyebrow">5-Minute Reflection Timer</p>
+              <h3 id="timerCardTitle">Take five quiet minutes.</h3>
+              <p class="timer-status" id="timerStatus" aria-live="polite">Ready when you are — press Start to begin.</p>
+            </div>
+          </div>
+
+          <div class="timer-actions" role="group" aria-label="Reflection timer controls">
+            <button type="button" class="btn btn-primary timer-btn" id="timerStartBtn">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M8 5.14v13.72c0 .8.87 1.3 1.56.88l10.54-6.86a1.04 1.04 0 0 0 0-1.76L9.56 4.26A1.04 1.04 0 0 0 8 5.14Z"></path>
+              </svg>
+              <span>Start</span>
+            </button>
+            <button type="button" class="btn btn-subtle timer-btn" id="timerPauseBtn" disabled>
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="4" width="4" height="16" rx="1.2"></rect>
+                <rect x="14" y="4" width="4" height="16" rx="1.2"></rect>
+              </svg>
+              <span>Pause</span>
+            </button>
+            <button type="button" class="btn btn-subtle timer-btn" id="timerResetBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 3-6.7"></path>
+                <path d="M3 4v5h5"></path>
+              </svg>
+              <span>Reset</span>
+            </button>
+          </div>
+        </section>
+
         <div class="reflection-layout">
           <div class="view-card">
             <div class="reflection-top-row">
