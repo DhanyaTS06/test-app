@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="DailyDebrief — a calm space to reflect on your day and prepare for tomorrow.">
+  <title>DailyDebrief — End-of-day reflection</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232f6b50'/%3E%3Cpath d='M9 11h14M9 16h10M9 21h12' stroke='white' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="site-header">
+      <a class="brand" href="./" aria-label="DailyDebrief home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M6 8h12M6 12h8M6 16h10"></path>
+          </svg>
+        </span>
+        <span class="brand-name">DailyDebrief</span>
+      </a>
+
+      <div class="header-actions">
+        <span class="privacy-note">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="10" rx="2"></rect>
+            <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+          </svg>
+          Stored on this device
+        </span>
+        <button type="button" class="icon-button" id="themeToggle" aria-label="Switch to dark theme" title="Switch to dark theme">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"></path>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="pageTitle">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span> A few quiet minutes</p>
+          <h1 id="pageTitle">Close the day<br><em>with clarity.</em></h1>
+          <p class="hero-text">Capture what mattered, let go of what didn't, and give tomorrow a gentle head start.</p>
+        </div>
+
+        <aside class="date-card" aria-label="Today's overview">
+          <div class="date-card-top">
+            <span id="greeting">Good evening</span>
+            <span class="date-badge" id="todayBadge">Today</span>
+          </div>
+          <div class="date-card-body">
+            <span class="date-day" id="heroDay">--</span>
+            <div>
+              <p class="date-weekday" id="heroWeekday"></p>
+              <p class="date-month" id="heroMonth"></p>
+            </div>
+          </div>
+          <p class="date-card-note" id="heroNote">Your daily page is ready.</p>
+        </aside>
+      </section>
+
+      <div class="workspace">
+        <section class="card editor-card" id="editorCard" aria-labelledby="editorTitle">
+          <div class="card-header editor-header">
+            <div>
+              <p class="section-kicker">Reflection</p>
+              <h2 id="editorTitle">Today's debrief</h2>
+              <p class="entry-subtitle" id="entrySubtitle">One page for today. Edit or add to it anytime.</p>
+            </div>
+            <label class="date-field" for="entryDate" title="Choose a date to review or write a debrief">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="16" rx="3"></rect>
+                <path d="M16 3v4M8 3v4M3 11h18"></path>
+              </svg>
+              <span class="sr-only">Debrief date</span>
+              <input type="date" id="entryDate" name="entryDate">
+            </label>
+          </div>
+
+          <form id="debriefForm" novalidate>
+            <fieldset class="mood-fieldset">
+              <legend>How did today feel?</legend>
+              <div class="mood-options">
+                <label class="mood-option mood-heavy">
+                  <input type="radio" name="mood" value="heavy">
+                  <span class="mood-pill">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9"></circle>
+                      <path d="M9 15.5c1.5-1.5 4.5-1.5 6 0M9 9.5h.01M15 9.5h.01"></path>
+                    </svg>
+                    <span>Heavy</span>
+                  </span>
+                </label>
+                <label class="mood-option mood-tough">
+                  <input type="radio" name="mood" value="tough">
+                  <span class="mood-pill">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9"></circle>
+                      <path d="M8.5 15.5h7M9 9.5h.01M15 9.5h.01"></path>
+                    </svg>
+                    <span>Tough</span>
+                  </span>
+                </label>
+                <label class="mood-option mood-steady">
+                  <input type="radio" name="mood" value="steady" checked>
+                  <span class="mood-pill">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9"></circle>
+                      <path d="M9 14.5c1.5.8 4.5.8 6 0M9 9.5h.01M15 9.5h.01"></path>
+                    </svg>
+                    <span>Steady</span>
+                  </span>
+                </label>
+                <label class="mood-option mood-good">
+                  <input type="radio" name="mood" value="good">
+                  <span class="mood-pill">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9"></circle>
+                      <path d="M8.5 14c1.5 2 5.5 2 7 0M9 9.5h.01M15 9.5h.01"></path>
+                    </svg>
+                    <span>Good</span>
+                  </span>
+                </label>
+                <label class="mood-option mood-bright">
+                  <input type="radio" name="mood" value="bright">
+                  <span class="mood-pill">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9"></circle>
+                      <path d="M8 13.5c1.8 3 6.2 3 8 0M8.5 9l1 .5M15.5 9l-1 .5"></path>
+                    </svg>
+                    <span>Bright</span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            <div class="prompt-field">
+              <div class="prompt-heading">
+                <label for="wins"><span class="prompt-number">01</span> What went well?</label>
+                <span class="char-count" id="winsCount">0 / 500</span>
+              </div>
+              <p class="prompt-hint">A small win, a kind moment, or progress worth noticing.</p>
+              <textarea id="wins" name="wins" rows="3" maxlength="500" placeholder="Today I'm grateful that..."></textarea>
+            </div>
+
+            <div class="prompt-field">
+              <div class="prompt-heading">
+                <label for="challenges"><span class="prompt-number">02</span> What felt heavy?</label>
+                <span class="char-count" id="challengesCount">0 / 500</span>
+              </div>
+              <p class="prompt-hint">Name a challenge or friction point—no need to solve it here.</p>
+              <textarea id="challenges" name="challenges" rows="3" maxlength="500" placeholder="One thing that took extra energy today..."></textarea>
+            </div>
+
+            <div class="prompt-field">
+              <div class="prompt-heading">
+                <label for="tomorrow"><span class="prompt-number">03</span> What will make tomorrow easier?</label>
+                <span class="char-count" id="tomorrowCount">0 / 240</span>
+              </div>
+              <p class="prompt-hint">One intention, priority, or small adjustment.</p>
+              <textarea id="tomorrow" name="tomorrow" rows="2" maxlength="240" placeholder="Tomorrow, I want to start with..."></textarea>
+            </div>
+
+            <p class="form-message" id="formMessage" role="alert" hidden></p>
+
+            <div class="form-footer">
+              <p class="save-status" id="saveStatus" aria-live="polite">Your notes never leave this browser.</p>
+              <div class="form-actions">
+                <button type="button" class="button button-ghost" id="clearButton">Clear</button>
+                <button type="submit" class="button button-primary" id="saveButton">
+                  <span id="saveButtonLabel">Save debrief</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 12h14M13 6l6 6-6 6"></path>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <aside class="sidebar" aria-label="Debrief summary and history">
+          <section class="card snapshot-card" aria-labelledby="snapshotTitle">
+            <div class="card-header">
+              <p class="section-kicker">Your rhythm</p>
+              <h2 id="snapshotTitle">Snapshot</h2>
+            </div>
+
+            <div class="stats-grid">
+              <div class="stat-block">
+                <strong id="totalEntries">0</strong>
+                <span>Debriefs logged</span>
+              </div>
+              <div class="stat-block">
+                <strong id="streakCount">0</strong>
+                <span>Day streak</span>
+              </div>
+            </div>
+
+            <div class="week-section">
+              <div class="week-header">
+                <span>Last 7 days</span>
+                <span id="weekSummary">0 of 7 days</span>
+              </div>
+              <div class="week-days" id="weekDays"></div>
+            </div>
+
+            <p class="snapshot-tip">“Progress doesn't have to be loud to count.”</p>
+          </section>
+
+          <section class="card history-card" aria-labelledby="historyTitle">
+            <div class="card-header history-header">
+              <div>
+                <p class="section-kicker">Look back</p>
+                <h2 id="historyTitle">Recent debriefs</h2>
+              </div>
+              <span class="count-badge" id="historyCount">0</span>
+            </div>
+            <div class="history-list" id="historyList"></div>
+          </section>
+        </aside>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <span>DailyDebrief</span>
+      <span>Small reflections. Lighter evenings.</span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
