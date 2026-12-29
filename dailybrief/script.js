@@ -173,8 +173,9 @@ function loadJson(key, fallback) {
 function saveJson(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // Ignore storage errors.
+    return false;
   }
 }
 
@@ -474,6 +475,7 @@ function refreshDateTime() {
   const todayKey = renderDateAndGreeting(new Date());
   if (todayKey !== lastKnownDateKey) {
     lastKnownDateKey = todayKey;
+    els.reflectionDate.max = todayKey;
     // Midnight rollover: refresh date-dependent labels without wiping an open form
     if (state.view !== "reflection") {
       els.reflectionDate.value = todayKey;
@@ -933,8 +935,12 @@ function loadReflectionForDate(dateKey) {
     : "";
 }
 
+let saveButtonResetTimer = null;
+
 function saveReflection() {
-  const date = els.reflectionDate.value || getTodayKey();
+  const todayKey = getTodayKey();
+  const date = els.reflectionDate.value || todayKey;
+  els.reflectionDate.max = todayKey;
   const wins = els.promptWins.value.trim();
   const challenges = els.promptChallenges.value.trim();
   const note = els.promptNote.value.trim();
@@ -944,9 +950,54 @@ function saveReflection() {
     return;
   }
 
-  state.reflections[date] = { date, mood: state.reflectionMood, wins, challenges, note };
-  saveJson(REFLECTIONS_KEY, state.reflections);
-  els.reflectionStatus.textContent = `Saved to My Diary ✓ (${formatDisplayDate(date, { month: "short", day: "numeric" })})`;
+  const hadPrevious = Object.prototype.hasOwnProperty.call(state.reflections, date);
+  const previousEntry = state.reflections[date];
+
+  const entry = {
+    date,
+    dateLabel: parseDateKey(date).toLocaleDateString(undefined, {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric"
+    }),
+    mood: state.reflectionMood,
+    wins,
+    challenges,
+    note,
+    answers: {
+      whatWentWell: wins,
+      whatDidNotGoWell: challenges,
+      whatCanIImproveTomorrow: note
+    },
+    savedAt: new Date().toISOString()
+  };
+
+  state.reflections[date] = entry;
+  const persisted = saveJson(REFLECTIONS_KEY, state.reflections);
+
+  if (!persisted) {
+    if (hadPrevious) state.reflections[date] = previousEntry;
+    else delete state.reflections[date];
+    els.reflectionStatus.textContent = "Couldn't save — browser localStorage is unavailable or full.";
+    return;
+  }
+
+  reflectionFormDate = date;
+  els.reflectionDate.value = date;
+  els.reflectionStatus.textContent = `Saved for ${entry.dateLabel} ✓ (in localStorage)`;
+
+  els.saveReflectionBtn.textContent = "Saved ✓";
+  els.saveReflectionBtn.classList.add("is-saved");
+  if (saveButtonResetTimer !== null) clearTimeout(saveButtonResetTimer);
+  saveButtonResetTimer = setTimeout(() => {
+    els.saveReflectionBtn.textContent = "Save reflection";
+    els.saveReflectionBtn.classList.remove("is-saved");
+    saveButtonResetTimer = null;
+  }, 1800);
+
+  renderDiary();
+  renderWeeklySummary();
   renderDashboardOverview();
 }
 
@@ -1810,6 +1861,7 @@ function initEvents() {
 initTheme();
 renderHeader();
 els.reflectionDate.value = getTodayKey();
+els.reflectionDate.max = getTodayKey();
 refreshAll();
 renderPriorities();
 renderDiary();

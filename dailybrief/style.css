@@ -2474,6 +2474,16 @@ textarea:focus {
   font-weight: 600;
 }
 
+.save-note {
+  margin: 10px 0 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+#saveReflectionBtn.is-saved {
+  background: var(--accent-hover);
+}
+
 .tip-list {
   display: flex;
   flex-direction: column;
