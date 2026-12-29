@@ -234,9 +234,15 @@ function normalizeReflectionEntry(rawEntry, fallbackDate = "") {
   const date = isValidDateKey(rawEntry.date) ? rawEntry.date : fallbackDate;
   if (!isValidDateKey(date)) return null;
 
-  const wins = typeof rawEntry.wins === "string" ? rawEntry.wins : "";
-  const challenges = typeof rawEntry.challenges === "string" ? rawEntry.challenges : "";
-  const note = typeof rawEntry.note === "string" ? rawEntry.note : "";
+  const rawAnswers = rawEntry.answers && typeof rawEntry.answers === "object" ? rawEntry.answers : {};
+  const pickAnswer = (primary, fallback) => {
+    if (typeof primary === "string" && primary.trim()) return primary;
+    if (typeof fallback === "string" && fallback.trim()) return fallback;
+    return typeof primary === "string" ? primary : "";
+  };
+  const wins = pickAnswer(rawEntry.wins, rawAnswers.whatWentWell);
+  const challenges = pickAnswer(rawEntry.challenges, rawAnswers.whatDidNotGoWell);
+  const note = pickAnswer(rawEntry.note, rawAnswers.whatCanIImproveTomorrow);
   const mood = typeof rawEntry.mood === "string" ? rawEntry.mood : "";
   const savedAt =
     typeof rawEntry.savedAt === "string" && rawEntry.savedAt
@@ -270,18 +276,28 @@ function normalizeReflectionEntry(rawEntry, fallbackDate = "") {
 }
 
 /* ---------- State & DOM references ---------- */
-const savedRaw = loadJson(REFLECTIONS_KEY, {});
-const initialReflections = {};
-if (savedRaw && typeof savedRaw === "object" && !Array.isArray(savedRaw)) {
-  Object.entries(savedRaw).forEach(([key, rawEntry]) => {
+function loadStoredReflections() {
+  const savedRaw = loadJson(REFLECTIONS_KEY, {});
+  const result = {};
+  const entries =
+    Array.isArray(savedRaw)
+      ? savedRaw.map((rawEntry) => [rawEntry && typeof rawEntry.date === "string" ? rawEntry.date : "", rawEntry])
+      : savedRaw && typeof savedRaw === "object"
+        ? Object.entries(savedRaw)
+        : [];
+
+  entries.forEach(([key, rawEntry]) => {
     const normalized = normalizeReflectionEntry(rawEntry, key);
     if (!normalized) return;
-    const prev = initialReflections[normalized.date];
+    const prev = result[normalized.date];
     if (!prev || String(normalized.savedAt) >= String(prev.savedAt)) {
-      initialReflections[normalized.date] = normalized;
+      result[normalized.date] = normalized;
     }
   });
+  return result;
 }
+
+const initialReflections = loadStoredReflections();
 
 const state = {
   view: "dashboard",
@@ -300,6 +316,8 @@ const state = {
 const els = {
   welcomeScreen: document.getElementById("welcomeScreen"),
   startReflectionBtn: document.getElementById("startReflectionBtn"),
+  welcomeDiaryLink: document.getElementById("welcomeDiaryLink"),
+  welcomeDiaryCount: document.getElementById("welcomeDiaryCount"),
   appShell: document.getElementById("appShell"),
   mainContent: document.getElementById("mainContent"),
   brandHomeLink: document.getElementById("brandHomeLink"),
@@ -392,6 +410,8 @@ const els = {
   timerResetBtn: document.getElementById("timerResetBtn"),
   diarySearch: document.getElementById("diarySearch"),
   diaryCount: document.getElementById("diaryCount"),
+  diaryFilterStatus: document.getElementById("diaryFilterStatus"),
+  diaryWriteBtn: document.getElementById("diaryWriteBtn"),
   diaryList: document.getElementById("diaryList"),
   diaryEmpty: document.getElementById("diaryEmpty"),
   writeFirstEntryBtn: document.getElementById("writeFirstEntryBtn"),
@@ -1460,27 +1480,84 @@ function getEntrySnippet(entry, maxLength = 150) {
   return firstText.slice(0, maxLength).trim() + "…";
 }
 
+function getRelativeDayLabel(dateKey) {
+  const todayKey = getTodayKey();
+  if (dateKey === todayKey) return "Today";
+  const yesterday = parseDateKey(todayKey);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (dateKey === toDateKey(yesterday)) return "Yesterday";
+  return "";
+}
+
+function formatSavedTime(iso) {
+  if (!iso || typeof iso !== "string") return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+function deleteReflectionEntry(dateKey) {
+  const nextReflections = { ...state.reflections };
+  delete nextReflections[dateKey];
+  if (!saveJson(REFLECTIONS_KEY, nextReflections)) return false;
+
+  state.reflections = nextReflections;
+  state.expandedDiary.delete(dateKey);
+  renderDiary();
+  renderWeeklySummary();
+  renderDashboardOverview();
+  if (els.reflectionDate.value === dateKey) loadReflectionForDate(dateKey);
+  return true;
+}
+
 function renderDiary() {
+  // Always read straight from localStorage so My Diary shows every saved reflection.
+  state.reflections = loadStoredReflections();
   const allEntries = getSortedReflections();
   els.diaryCount.textContent = `${allEntries.length} ${allEntries.length === 1 ? "entry" : "entries"} saved`;
+  els.diaryWriteBtn.textContent = state.reflections[getTodayKey()] ? "Edit today's reflection" : "Write today's reflection";
+  if (els.welcomeDiaryCount) {
+    els.welcomeDiaryCount.hidden = allEntries.length === 0;
+    els.welcomeDiaryCount.textContent = `${allEntries.length} saved`;
+  }
   els.diaryList.innerHTML = "";
 
   els.diaryEmpty.hidden = allEntries.length > 0;
-  if (!allEntries.length) return;
+  if (!allEntries.length) {
+    els.diaryFilterStatus.hidden = true;
+    els.diaryFilterStatus.textContent = "";
+    return;
+  }
 
-  const query = els.diarySearch.value.trim().toLowerCase();
+  const rawQuery = els.diarySearch.value.trim();
+  const query = rawQuery.toLowerCase();
   const filtered = allEntries.filter((entry) => {
     if (!query) return true;
-    const haystack = `${entry.date} ${formatDisplayDate(entry.date)} ${entry.wins} ${entry.challenges} ${entry.note}`.toLowerCase();
+    const mood = findMood(entry.mood);
+    const haystack = [
+      entry.date,
+      formatDisplayDate(entry.date),
+      formatFullReflectionDate(entry.date),
+      getRelativeDayLabel(entry.date),
+      mood ? mood.label : "",
+      entry.wins,
+      entry.challenges,
+      entry.note
+    ].join(" ").toLowerCase();
     return haystack.includes(query);
   });
+
+  els.diaryFilterStatus.hidden = !query;
+  els.diaryFilterStatus.textContent = query
+    ? `Showing ${filtered.length} of ${allEntries.length} saved ${allEntries.length === 1 ? "reflection" : "reflections"} for "${rawQuery}".`
+    : "";
 
   if (!filtered.length) {
     const box = document.createElement("div");
     box.className = "diary-no-results";
     const msg = document.createElement("p");
     msg.className = "diary-no-results-text";
-    msg.textContent = `No diary entries match "${els.diarySearch.value.trim()}".`;
+    msg.textContent = `No diary entries match "${rawQuery}".`;
     const clearBtn = document.createElement("button");
     clearBtn.type = "button";
     clearBtn.className = "btn btn-primary btn-sm";
@@ -1496,97 +1573,159 @@ function renderDiary() {
   }
 
   filtered.forEach((entry) => {
-    const isOpen = state.expandedDiary.has(entry.date);
     const card = document.createElement("article");
     card.className = "view-card diary-card";
+    card.dataset.entryDate = entry.date;
+    card.setAttribute("aria-labelledby", `diary-date-${entry.date}`);
 
+    // Date header
     const top = document.createElement("div");
     top.className = "diary-card-top";
 
+    const dateWrap = document.createElement("div");
+    dateWrap.className = "diary-date-wrap";
+
     const dateEl = document.createElement("h3");
     dateEl.className = "diary-date";
-    dateEl.textContent = formatDisplayDate(entry.date);
+    dateEl.id = `diary-date-${entry.date}`;
+    const timeEl = document.createElement("time");
+    timeEl.dateTime = entry.date;
+    timeEl.textContent = formatFullReflectionDate(entry.date);
+    dateEl.appendChild(timeEl);
 
+    const dateSub = document.createElement("p");
+    dateSub.className = "diary-date-sub";
+    const isoSpan = document.createElement("span");
+    isoSpan.textContent = entry.date;
+    dateSub.appendChild(isoSpan);
+    const relativeLabel = getRelativeDayLabel(entry.date);
+    if (relativeLabel) {
+      const relSpan = document.createElement("span");
+      relSpan.textContent = `· ${relativeLabel}`;
+      dateSub.appendChild(relSpan);
+    }
+
+    dateWrap.append(dateEl, dateSub);
+
+    const badges = document.createElement("div");
+    badges.className = "diary-badges";
     const mood = findMood(entry.mood);
     if (mood) {
       const moodBadge = document.createElement("span");
       moodBadge.className = "mood-badge";
       moodBadge.textContent = `${mood.emoji} ${mood.label}`;
-      top.append(dateEl, moodBadge);
-    } else {
-      top.append(dateEl);
+      badges.appendChild(moodBadge);
+    }
+    if (entry.date === getTodayKey()) {
+      const todayBadge = document.createElement("span");
+      todayBadge.className = "diary-today-badge";
+      todayBadge.textContent = "Today";
+      badges.appendChild(todayBadge);
+    }
+    if (entry.createdAt && entry.savedAt && entry.createdAt !== entry.savedAt) {
+      const editedBadge = document.createElement("span");
+      editedBadge.className = "diary-edited-badge";
+      editedBadge.textContent = "Edited";
+      const time = formatSavedTime(entry.savedAt);
+      if (time) editedBadge.title = `Last updated at ${time}`;
+      badges.appendChild(editedBadge);
     }
 
+    top.append(dateWrap, badges);
+
+    // All three answers, shown in full
     const body = document.createElement("div");
     body.className = "diary-body";
+    [
+      ["What went well today?", entry.wins],
+      ["What did not go well?", entry.challenges],
+      ["What can I improve tomorrow?", entry.note]
+    ].forEach(([label, text]) => {
+      const block = document.createElement("div");
+      block.className = "diary-section";
+      const h4 = document.createElement("h4");
+      h4.textContent = label;
+      const p = document.createElement("p");
+      const trimmed = typeof text === "string" ? text.trim() : "";
+      if (trimmed) {
+        p.textContent = trimmed;
+      } else {
+        p.className = "diary-answer-empty";
+        p.textContent = "No answer recorded for this question.";
+      }
+      block.append(h4, p);
+      body.appendChild(block);
+    });
 
-    if (isOpen) {
-      [
-        ["What went well today?", entry.wins],
-        ["What did not go well?", entry.challenges],
-        ["What can I improve tomorrow?", entry.note]
-      ].forEach(([label, text]) => {
-        if (!text) return;
-        const block = document.createElement("div");
-        block.className = "diary-section";
-        const h4 = document.createElement("h4");
-        h4.textContent = label;
-        const p = document.createElement("p");
-        p.textContent = text;
-        block.append(h4, p);
-        body.appendChild(block);
-      });
-    } else if (getEntrySnippet(entry)) {
-      const preview = document.createElement("p");
-      preview.className = "diary-preview";
-      preview.textContent = getEntrySnippet(entry);
-      body.appendChild(preview);
-    }
-
+    // Actions footer
     const actions = document.createElement("div");
     actions.className = "diary-actions";
 
-    const hasLongText = [entry.wins, entry.challenges, entry.note].some((t) => t && t.length > 150) || [entry.wins, entry.challenges, entry.note].filter(Boolean).length > 1;
-    if (hasLongText || getEntrySnippet(entry)) {
-      const toggleBtn = document.createElement("button");
-      toggleBtn.type = "button";
-      toggleBtn.className = "btn btn-subtle btn-xs";
-      toggleBtn.textContent = isOpen ? "Show less" : "Read full";
-      toggleBtn.setAttribute("aria-expanded", String(isOpen));
-      toggleBtn.addEventListener("click", () => {
-        if (state.expandedDiary.has(entry.date)) state.expandedDiary.delete(entry.date);
-        else state.expandedDiary.add(entry.date);
-        renderDiary();
-      });
-      actions.appendChild(toggleBtn);
-    }
+    const savedMeta = document.createElement("p");
+    savedMeta.className = "diary-saved-meta";
+    const savedTime = formatSavedTime(entry.savedAt);
+    savedMeta.textContent = savedTime ? `Saved at ${savedTime}` : "Saved in your browser";
 
     const editBtn = document.createElement("button");
     editBtn.type = "button";
-    editBtn.className = "btn btn-subtle btn-xs";
+    editBtn.className = "btn btn-subtle btn-xs diary-edit-btn";
     editBtn.textContent = "Edit";
+    editBtn.setAttribute("aria-label", `Edit reflection from ${formatFullReflectionDate(entry.date)}`);
     editBtn.addEventListener("click", () => {
       openReflectionForEditing(entry.date);
     });
 
     const deleteBtn = document.createElement("button");
     deleteBtn.type = "button";
-    deleteBtn.className = "btn btn-subtle btn-xs danger-btn";
+    deleteBtn.className = "btn btn-subtle btn-xs danger-btn diary-delete-btn";
     deleteBtn.textContent = "Delete";
+    deleteBtn.setAttribute("aria-label", `Delete reflection from ${formatFullReflectionDate(entry.date)}`);
     deleteBtn.addEventListener("click", () => {
-      delete state.reflections[entry.date];
-      saveJson(REFLECTIONS_KEY, state.reflections);
-      state.expandedDiary.delete(entry.date);
-      renderDiary();
-      renderWeeklySummary();
-      renderDashboardOverview();
-      if (els.reflectionDate.value === entry.date) loadReflectionForDate(entry.date);
+      actions.innerHTML = "";
+
+      const confirmNote = document.createElement("p");
+      confirmNote.className = "diary-confirm-note";
+      confirmNote.textContent = `Delete your reflection for ${formatFullReflectionDate(entry.date)}? This cannot be undone.`;
+
+      const confirmBtn = document.createElement("button");
+      confirmBtn.type = "button";
+      confirmBtn.className = "btn diary-confirm-btn btn-xs diary-confirm-delete-btn";
+      confirmBtn.textContent = "Yes, delete";
+      confirmBtn.addEventListener("click", () => {
+        const ok = deleteReflectionEntry(entry.date);
+        if (!ok) {
+          confirmNote.textContent = "Couldn't delete — browser localStorage is unavailable.";
+          confirmBtn.disabled = true;
+        }
+      });
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn btn-subtle btn-xs diary-cancel-delete-btn";
+      cancelBtn.textContent = "Cancel";
+      cancelBtn.addEventListener("click", () => renderDiary());
+
+      actions.append(confirmNote, confirmBtn, cancelBtn);
+      confirmBtn.focus({ preventScroll: true });
     });
 
-    actions.append(editBtn, deleteBtn);
+    actions.append(savedMeta, editBtn, deleteBtn);
     card.append(top, body, actions);
     els.diaryList.appendChild(card);
   });
+}
+
+function openDiaryEntry(dateKey) {
+  els.diarySearch.value = "";
+  switchView("diary", { scroll: false });
+  const card = els.diaryList.querySelector(`.diary-card[data-entry-date="${dateKey}"]`);
+  if (card) {
+    card.classList.add("is-highlighted");
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => card.classList.remove("is-highlighted"), 2600);
+  } else {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 }
 
 /* ---------- Weekly Summary ---------- */
@@ -1706,8 +1845,7 @@ function renderWeeklySummary() {
     openBtn.className = "text-btn";
     openBtn.textContent = "Open";
     openBtn.addEventListener("click", () => {
-      state.expandedDiary.add(entry.date);
-      switchView("diary");
+      openDiaryEntry(entry.date);
     });
 
     const editBtn = document.createElement("button");
@@ -1837,8 +1975,7 @@ function renderDashboardOverview() {
     openBtn.textContent = "Open";
     openBtn.setAttribute("aria-label", `Open reflection from ${formatDisplayDate(entry.date)}`);
     openBtn.addEventListener("click", () => {
-      state.expandedDiary.add(entry.date);
-      switchView("diary");
+      openDiaryEntry(entry.date);
     });
 
     const editBtn = document.createElement("button");
@@ -2005,6 +2142,25 @@ function handleLocationChange() {
 function initEvents() {
   els.startReflectionBtn.addEventListener("click", () => enterApp({ focusMain: true }));
 
+  if (els.welcomeDiaryLink) {
+    els.welcomeDiaryLink.addEventListener("click", (event) => {
+      event.preventDefault();
+      enterApp({ focusMain: false });
+      switchView("diary");
+    });
+  }
+
+  window.addEventListener("storage", (event) => {
+    if (event.key !== REFLECTIONS_KEY && event.key !== null) return;
+    state.reflections = loadStoredReflections();
+    renderDiary();
+    renderWeeklySummary();
+    renderDashboardOverview();
+    if (!els.reflectionDate.value || els.reflectionDate.value === reflectionFormDate) {
+      syncReflectionEditModeUI();
+    }
+  });
+
   els.backToTop.addEventListener("click", (event) => {
     event.preventDefault();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -2101,6 +2257,7 @@ function initEvents() {
   els.saveReflectionBtn.addEventListener("click", saveReflection);
   els.cancelEditReflectionBtn.addEventListener("click", cancelReflectionEdit);
   els.viewDiaryBtn.addEventListener("click", () => switchView("diary"));
+  els.diaryWriteBtn.addEventListener("click", openTodayReflection);
   els.writeFirstEntryBtn.addEventListener("click", openTodayReflection);
   els.diarySearch.addEventListener("input", renderDiary);
 

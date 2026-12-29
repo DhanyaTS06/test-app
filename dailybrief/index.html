@@ -46,12 +46,18 @@
       <h1 class="welcome-title" id="welcomeTitle">DailyBrief</h1>
       <p class="welcome-desc">A quiet moment to unwind and catch up on the day. Explore a calm digest of stories, reflect on your day, and prepare gently for tomorrow.</p>
 
-      <button type="button" class="welcome-btn" id="startReflectionBtn">
-        <span>Start Reflection</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M5 12h14M13 6l6 6-6 6"></path>
-        </svg>
-      </button>
+      <div class="welcome-actions">
+        <button type="button" class="welcome-btn" id="startReflectionBtn">
+          <span>Start Reflection</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6"></path>
+          </svg>
+        </button>
+        <a href="#my-diary" class="welcome-diary-link" id="welcomeDiaryLink">
+          <span>Open My Diary</span>
+          <span class="welcome-diary-count" id="welcomeDiaryCount" hidden>0 saved</span>
+        </a>
+      </div>
     </div>
   </section>
 
@@ -452,20 +458,26 @@
 
       <!-- View: My Diary -->
       <section class="view-section" id="view-my-diary" data-view-section="diary" aria-labelledby="diaryTitle" hidden>
-        <div class="view-header view-header-row">
-          <div>
+        <div class="view-header view-header-row diary-header">
+          <div class="diary-header-text">
             <p class="view-eyebrow">My Diary</p>
             <h2 id="diaryTitle">Your reflections, collected.</h2>
-            <p class="view-subtitle" id="diaryCount" aria-live="polite">0 entries</p>
+            <p class="view-subtitle">Every saved reflection with its date and all three answers — stored privately in your browser, newest first.</p>
+            <p class="diary-count-pill" id="diaryCount" aria-live="polite">0 entries saved</p>
           </div>
-          <label class="search-box diary-search" for="diarySearch">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="7"></circle>
-              <path d="m20 20-3.5-3.5"></path>
-            </svg>
-            <input type="search" id="diarySearch" placeholder="Search diary..." autocomplete="off" aria-label="Search diary entries">
-          </label>
+          <div class="diary-toolbar">
+            <label class="search-box diary-search" for="diarySearch">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7"></circle>
+                <path d="m20 20-3.5-3.5"></path>
+              </svg>
+              <input type="search" id="diarySearch" placeholder="Search dates or answers..." autocomplete="off" aria-label="Search diary entries">
+            </label>
+            <button type="button" class="btn btn-primary diary-write-btn" id="diaryWriteBtn">Write today's reflection</button>
+          </div>
         </div>
+
+        <p class="diary-filter-status" id="diaryFilterStatus" aria-live="polite" hidden></p>
 
         <div class="diary-list" id="diaryList"></div>
 
