@@ -437,6 +437,7 @@
 
             <div class="form-actions">
               <button type="button" class="btn btn-primary" id="saveReflectionBtn">Save reflection</button>
+              <button type="button" class="btn btn-subtle" id="reflectionToPriorityBtn" title="Send your tomorrow's improvement answer to Tomorrow's Priorities">+ Add to Tomorrow's Priorities</button>
               <button type="button" class="btn btn-subtle" id="viewDiaryBtn">Open My Diary</button>
               <p class="form-status" id="reflectionStatus" aria-live="polite"></p>
             </div>
@@ -679,20 +680,53 @@
         </div>
 
         <div class="priorities-layout">
-          <div class="view-card">
-            <form class="priority-form" id="priorityForm">
-              <label class="sr-only" for="priorityInput">New priority for tomorrow</label>
-              <input type="text" id="priorityInput" class="text-input" placeholder="Add a priority for tomorrow..." maxlength="140" autocomplete="off">
-              <button type="submit" class="btn btn-primary">Add priority</button>
-            </form>
+          <div class="priorities-main-col">
+            <div class="view-card">
+              <form class="priority-form" id="priorityForm">
+                <label class="sr-only" for="priorityInput">New priority for tomorrow</label>
+                <input type="text" id="priorityInput" class="text-input" placeholder="Add a priority for tomorrow..." maxlength="140" autocomplete="off">
+                <button type="submit" class="btn btn-primary">Add priority</button>
+              </form>
 
-            <ul class="priority-list" id="priorityList"></ul>
-            <p class="side-empty priority-empty" id="priorityEmpty">No priorities yet. Add one small thing you'd love to get done tomorrow.</p>
+              <div class="priority-draft-hint" id="priorityDraftHint" hidden>
+                <span id="priorityDraftHintText"></span>
+                <button type="button" class="weekly-inline-btn" id="priorityDraftCancelBtn">Clear</button>
+              </div>
 
-            <div class="priority-footer">
-              <span class="priority-summary" id="prioritySummary">0 of 0 completed</span>
-              <button type="button" class="text-btn" id="clearCompletedBtn">Clear completed</button>
+              <div class="diary-notice priority-notice" id="priorityNotice" role="status" aria-live="polite" hidden></div>
+
+              <ul class="priority-list" id="priorityList"></ul>
+              <p class="side-empty priority-empty" id="priorityEmpty">No priorities yet. Add one small thing you'd love to get done tomorrow, or convert an insight from your saved reflections below.</p>
+
+              <div class="priority-footer">
+                <span class="priority-summary" id="prioritySummary">0 of 0 completed</span>
+                <button type="button" class="text-btn" id="clearCompletedBtn">Clear completed</button>
+              </div>
             </div>
+
+            <section class="view-card priority-insights-card" id="priorityInsightsCard" aria-labelledby="priorityInsightsTitle">
+              <div class="side-card-head priority-insights-head">
+                <div>
+                  <h3 id="priorityInsightsTitle">Turn reflection insights into tasks</h3>
+                  <p class="weekly-card-desc priority-insights-sub" id="priorityInsightsSub">Convert real improvements, challenges, and recurring blockers from your saved reflections into next-day tasks.</p>
+                </div>
+                <span class="count-pill" id="priorityInsightsCount">0</span>
+              </div>
+
+              <div class="priority-insight-filters" id="priorityInsightFilters" role="group" aria-label="Filter reflection insights">
+                <button type="button" class="diary-chip" data-insight-filter="all" aria-pressed="true">All insights</button>
+                <button type="button" class="diary-chip" data-insight-filter="improvement" aria-pressed="false">Improvements</button>
+                <button type="button" class="diary-chip" data-insight-filter="challenge" aria-pressed="false">Challenges &amp; blockers</button>
+                <button type="button" class="diary-chip" data-insight-filter="recurring" aria-pressed="false">Recurring patterns</button>
+              </div>
+
+              <div class="priority-insights-list" id="priorityInsightsList"></div>
+
+              <div class="priority-insights-empty" id="priorityInsightsEmpty" hidden>
+                <p id="priorityInsightsEmptyText">No saved reflections found yet. Save a reflection to turn your own insights into tomorrow's tasks.</p>
+                <button type="button" class="btn btn-primary btn-sm" id="priorityWriteReflectionBtn">Write today's reflection</button>
+              </div>
+            </section>
           </div>
 
           <aside class="side-card reflection-tips" aria-label="Planning tips">
@@ -701,7 +735,8 @@
             </div>
             <ul class="tip-list">
               <li><strong>Three is plenty.</strong> Fewer, clearer priorities beat a packed list.</li>
-              <li><strong>Start small.</strong> Break big tasks into a first step you can finish in 20 minutes.</li>
+              <li><strong>Convert one insight.</strong> Turn tonight's improvement note or a recurring blocker into a concrete first step.</li>
+              <li><strong>Start small.</strong> Break big tasks into something you can finish in 20 minutes.</li>
               <li><strong>Check things off.</strong> Tick priorities as you complete them to see your progress.</li>
             </ul>
           </aside>

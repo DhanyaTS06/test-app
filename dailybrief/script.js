@@ -185,7 +185,22 @@ function loadPriorities() {
     if (!Array.isArray(raw)) return [];
     return raw
       .filter((item) => item && typeof item.text === "string")
-      .map((item) => ({ id: String(item.id), text: item.text, done: Boolean(item.done) }));
+      .map((item) => {
+        const clean = {
+          id: String(item.id),
+          text: item.text,
+          done: Boolean(item.done)
+        };
+        if (item.source && typeof item.source === "object" && typeof item.source.label === "string") {
+          clean.source = {
+            type: typeof item.source.type === "string" ? item.source.type : "insight",
+            date: isValidDateKey(item.source.date) ? item.source.date : "",
+            label: item.source.label,
+            key: typeof item.source.key === "string" ? item.source.key : ""
+          };
+        }
+        return clean;
+      });
   } catch {
     return [];
   }
@@ -313,6 +328,8 @@ const state = {
   pendingDeleteDate: "",
   weeklyOffset: 0,
   weeklySelectedCategory: "",
+  priorityInsightFilter: "all",
+  priorityDraftSource: null,
   expandedDiary: new Set(),
   priorities: loadPriorities()
 };
@@ -403,6 +420,7 @@ const els = {
   reflectionUnsavedPill: document.getElementById("reflectionUnsavedPill"),
   cancelEditReflectionBtn: document.getElementById("cancelEditReflectionBtn"),
   saveReflectionBtn: document.getElementById("saveReflectionBtn"),
+  reflectionToPriorityBtn: document.getElementById("reflectionToPriorityBtn"),
   viewDiaryBtn: document.getElementById("viewDiaryBtn"),
   reflectionStatus: document.getElementById("reflectionStatus"),
   reflectionTimerCard: document.getElementById("reflectionTimerCard"),
@@ -469,10 +487,20 @@ const els = {
   priorityDateLabel: document.getElementById("priorityDateLabel"),
   priorityForm: document.getElementById("priorityForm"),
   priorityInput: document.getElementById("priorityInput"),
+  priorityDraftHint: document.getElementById("priorityDraftHint"),
+  priorityDraftHintText: document.getElementById("priorityDraftHintText"),
+  priorityDraftCancelBtn: document.getElementById("priorityDraftCancelBtn"),
+  priorityNotice: document.getElementById("priorityNotice"),
   priorityList: document.getElementById("priorityList"),
   priorityEmpty: document.getElementById("priorityEmpty"),
   prioritySummary: document.getElementById("prioritySummary"),
   clearCompletedBtn: document.getElementById("clearCompletedBtn"),
+  priorityInsightsSub: document.getElementById("priorityInsightsSub"),
+  priorityInsightsCount: document.getElementById("priorityInsightsCount"),
+  priorityInsightsList: document.getElementById("priorityInsightsList"),
+  priorityInsightsEmpty: document.getElementById("priorityInsightsEmpty"),
+  priorityInsightsEmptyText: document.getElementById("priorityInsightsEmptyText"),
+  priorityWriteReflectionBtn: document.getElementById("priorityWriteReflectionBtn"),
   footerSavedLink: document.getElementById("footerSavedLink"),
   copyrightText: document.getElementById("copyrightText"),
   storyDialog: document.getElementById("storyDialog"),
@@ -1309,6 +1337,7 @@ function saveReflection() {
   state.reflections = nextReflections;
   state.pendingDeleteDate = "";
   hideDiaryNotice();
+  renderPriorities();
 
   reflectionFormDate = date;
   els.reflectionDate.value = date;
@@ -1985,6 +2014,7 @@ function openDiaryEntry(dateKey) {
   state.diaryQuickFilter = "";
   state.pendingDeleteDate = "";
   hideDiaryNotice();
+  renderPriorities();
   switchView("diary", { scroll: false });
   const card = els.diaryList.querySelector(`.diary-card[data-entry-date="${dateKey}"]`);
   if (card) {
@@ -2619,7 +2649,17 @@ function renderWeeklyChallengeAnalysis(weekEntries) {
       editBtn.textContent = "Edit";
       editBtn.addEventListener("click", () => openReflectionForEditing(match.date));
 
-      actions.append(openBtn, editBtn);
+      const taskSource = {
+        type: hasBlockerTerm ? "blocker" : (match.fieldKey === "note" ? "improvement" : "challenge"),
+        date: match.date,
+        label: `${formatDisplayDate(match.date, { month: "short", day: "numeric" })} · ${match.fieldKey === "note" ? "Improvement" : hasBlockerTerm ? "Blocker" : "Challenge"}`,
+        key: `${match.date}::${match.fieldKey}`
+      };
+      const taskBtn = createConvertToTaskButton(match.text, taskSource, {
+        ariaLabel: `Add "${formatDisplayDate(match.date)}" ${match.fieldLabel.toLowerCase()} to Tomorrow's Priorities`
+      });
+
+      actions.append(taskBtn, openBtn, editBtn);
       top.append(metaWrap, actions);
 
       const text = document.createElement("p");
@@ -2671,6 +2711,20 @@ function renderInsightEntriesList(container, emptyEl, entries, fieldName, { vari
     editBtn.addEventListener("click", () => openReflectionForEditing(entry.date));
 
     actions.append(openBtn, editBtn);
+    if (fieldName === "challenges" || fieldName === "note") {
+      const entryRules = highlightMap ? highlightMap.get(`${entry.date}::${fieldName}`) : null;
+      const hasBlocker = entryRules ? Array.from(entryRules.values()).some(Boolean) : false;
+      const source = {
+        type: fieldName === "note" ? "improvement" : hasBlocker ? "blocker" : "challenge",
+        date: entry.date,
+        label: `${formatDisplayDate(entry.date, { month: "short", day: "numeric" })} · ${fieldName === "note" ? "Improvement" : hasBlocker ? "Blocker" : "Challenge"}`,
+        key: `${entry.date}::${fieldName}`
+      };
+      actions.insertBefore(
+        createConvertToTaskButton(entry[fieldName].trim(), source),
+        openBtn
+      );
+    }
     top.append(meta, actions);
 
     const text = document.createElement("p");
@@ -3100,28 +3154,338 @@ function renderDashboardOverview() {
 }
 
 /* ---------- Tomorrow's Priorities ---------- */
+let priorityNoticeTimer = null;
+
+function hidePriorityNotice() {
+  if (priorityNoticeTimer) {
+    clearTimeout(priorityNoticeTimer);
+    priorityNoticeTimer = null;
+  }
+  if (els.priorityNotice) {
+    els.priorityNotice.hidden = true;
+    els.priorityNotice.textContent = "";
+    delete els.priorityNotice.dataset.tone;
+  }
+}
+
+function showPriorityNotice(message, tone = "success") {
+  if (!els.priorityNotice) return;
+  hidePriorityNotice();
+  els.priorityNotice.textContent = message;
+  els.priorityNotice.dataset.tone = tone;
+  els.priorityNotice.hidden = false;
+  priorityNoticeTimer = setTimeout(hidePriorityNotice, 5000);
+}
+
+function truncateTaskText(text, maxLen = 140) {
+  const normalized = String(text || "").replace(/\s+/g, " ").trim();
+  if (normalized.length <= maxLen) return normalized;
+  const sliced = normalized.slice(0, maxLen - 1);
+  const lastSpace = sliced.lastIndexOf(" ");
+  return `${(lastSpace > 40 ? sliced.slice(0, lastSpace) : sliced).trim()}…`;
+}
+
+function normalizeTaskText(text) {
+  return String(text || "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function findMatchingPriority(taskText, sourceKey = "") {
+  const normText = normalizeTaskText(truncateTaskText(taskText));
+  return (
+    state.priorities.find((item) => {
+      if (sourceKey && item.source && item.source.key === sourceKey) return true;
+      return normText && normalizeTaskText(item.text) === normText;
+    }) || null
+  );
+}
+
 function savePriorities() {
   saveJson(PRIORITIES_KEY, state.priorities);
 }
 
-function addPriority(text) {
-  const trimmed = text.trim();
-  if (!trimmed) return false;
-  state.priorities.push({
+function clearPriorityDraftSource() {
+  state.priorityDraftSource = null;
+  if (els.priorityDraftHint) els.priorityDraftHint.hidden = true;
+  if (els.priorityDraftHintText) els.priorityDraftHintText.textContent = "";
+}
+
+function addPriority(text, source = null) {
+  const trimmed = truncateTaskText(text, 140);
+  if (!trimmed) return { added: false, reason: "empty" };
+
+  const sourceKey = source && typeof source.key === "string" ? source.key : "";
+  if (findMatchingPriority(trimmed, sourceKey)) {
+    return { added: false, reason: "duplicate" };
+  }
+
+  const item = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     text: trimmed,
     done: false
-  });
+  };
+  if (source && typeof source.label === "string" && source.label.trim()) {
+    item.source = {
+      type: typeof source.type === "string" ? source.type : "insight",
+      date: isValidDateKey(source.date) ? source.date : "",
+      label: source.label.trim(),
+      key: sourceKey
+    };
+  }
+
+  state.priorities.push(item);
   savePriorities();
   renderPriorities();
-  return true;
+  if (state.view === "weekly") renderWeeklySummary();
+  return { added: true, item };
+}
+
+function createConvertToTaskButton(taskText, source, { ariaLabel = "" } = {}) {
+  const existing = findMatchingPriority(taskText, source && source.key ? source.key : "");
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = `weekly-inline-btn weekly-task-btn${existing ? " is-added" : ""}`;
+  btn.textContent = existing ? "Added ✓" : "+ Task";
+  btn.disabled = Boolean(existing);
+  btn.setAttribute(
+    "aria-label",
+    ariaLabel || (existing ? "Already added to Tomorrow's Priorities" : "Convert this insight into a task for tomorrow")
+  );
+  btn.title = existing ? "Already in Tomorrow's Priorities" : "Add to Tomorrow's Priorities";
+
+  btn.addEventListener("click", () => {
+    const result = addPriority(taskText, source);
+    if (result.added) {
+      btn.textContent = "Added ✓";
+      btn.classList.add("is-added");
+      btn.disabled = true;
+      btn.title = "Added to Tomorrow's Priorities";
+      showPriorityNotice(`Added to Tomorrow's Priorities: "${truncateTaskText(taskText, 64)}"`);
+    } else if (result.reason === "duplicate") {
+      btn.textContent = "Added ✓";
+      btn.classList.add("is-added");
+      btn.disabled = true;
+    }
+  });
+  return btn;
+}
+
+function buildReflectionInsights() {
+  const weekKeys = getLast7DateKeys(0);
+  const weekEntries = weekKeys
+    .map((k) => state.reflections[k])
+    .filter(Boolean)
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  const analysis = analyzeWeeklyChallengesAndBlockers(weekEntries);
+  const insights = [];
+
+  // 1. Recurring challenges & blockers from the current week (2+ days)
+  analysis.recurring.forEach((group) => {
+    const suggestedTask = `Address recurring ${group.isBlocker ? "blocker" : "challenge"}: ${group.label} (${group.topKeywords.slice(0, 2).map((k) => k.keyword).join(", ")})`;
+    insights.push({
+      id: `recurring::${group.id}`,
+      category: "recurring",
+      type: group.isBlocker ? "blocker" : "recurring",
+      badgeText: group.isBlocker ? `Recurring blocker · ${group.dayCount}d` : `Recurring · ${group.dayCount}d`,
+      date: group.dates[0] || "",
+      dateLabel: group.dates.map((d) => formatDisplayDate(d, { month: "short", day: "numeric" })).join(" · "),
+      excerpt: `Matched keywords across ${group.dayCount} days: ${group.topKeywords.slice(0, 5).map((k) => `${k.keyword} (${k.count}d)`).join(", ")}`,
+      taskText: truncateTaskText(suggestedTask, 140),
+      source: {
+        type: group.isBlocker ? "blocker" : "recurring",
+        date: group.dates[0] || "",
+        label: `Recurring · ${group.label}`,
+        key: `recurring::${group.id}::${weekKeys[0]}`
+      },
+      highlightRules: null
+    });
+  });
+
+  // 2. Saved reflection improvement notes & challenges from the current week (newest first)
+  weekEntries.forEach((entry) => {
+    const dateShort = formatDisplayDate(entry.date, { weekday: "short", month: "short", day: "numeric" });
+    const sourceDateShort = formatDisplayDate(entry.date, { month: "short", day: "numeric" });
+
+    if (entry.note && entry.note.trim()) {
+      const text = entry.note.trim();
+      insights.push({
+        id: `${entry.date}::note`,
+        category: "improvement",
+        type: "improvement",
+        badgeText: "Improvement",
+        date: entry.date,
+        dateLabel: dateShort,
+        excerpt: text,
+        taskText: truncateTaskText(text, 140),
+        source: {
+          type: "improvement",
+          date: entry.date,
+          label: `${sourceDateShort} · Improvement`,
+          key: `${entry.date}::note`
+        },
+        highlightRules: analysis.entryHighlights.get(`${entry.date}::note`) || null
+      });
+    }
+
+    if (entry.challenges && entry.challenges.trim()) {
+      const text = entry.challenges.trim();
+      const rules = analysis.entryHighlights.get(`${entry.date}::challenges`) || null;
+      const isBlocker = rules ? Array.from(rules.values()).some(Boolean) : false;
+      insights.push({
+        id: `${entry.date}::challenges`,
+        category: "challenge",
+        type: isBlocker ? "blocker" : "challenge",
+        badgeText: isBlocker ? "Blocker" : "Challenge",
+        date: entry.date,
+        dateLabel: dateShort,
+        excerpt: text,
+        taskText: truncateTaskText(isBlocker ? `Unblock: ${text}` : `Follow up on: ${text}`, 140),
+        source: {
+          type: isBlocker ? "blocker" : "challenge",
+          date: entry.date,
+          label: `${sourceDateShort} · ${isBlocker ? "Blocker" : "Challenge"}`,
+          key: `${entry.date}::challenges`
+        },
+        highlightRules: rules
+      });
+    }
+  });
+
+  return { insights, weekEntryCount: weekEntries.length };
+}
+
+function renderPriorityInsights() {
+  if (!els.priorityInsightsList || !els.priorityInsightsEmpty) return;
+
+  const { insights, weekEntryCount } = buildReflectionInsights();
+  const filter = state.priorityInsightFilter || "all";
+
+  document.querySelectorAll("[data-insight-filter]").forEach((chip) => {
+    chip.setAttribute("aria-pressed", String(chip.dataset.insightFilter === filter));
+  });
+
+  const filtered = insights.filter((item) => {
+    if (filter === "all") return true;
+    return item.category === filter;
+  });
+
+  if (els.priorityInsightsCount) {
+    els.priorityInsightsCount.textContent = String(filtered.length);
+  }
+  if (els.priorityInsightsSub) {
+    els.priorityInsightsSub.textContent =
+      weekEntryCount === 0
+        ? "No saved reflections from the last 7 days yet — real insights will appear here after you save one."
+        : `Pulled from ${weekEntryCount} saved ${weekEntryCount === 1 ? "reflection" : "reflections"} from the last 7 days (no fake data).`;
+  }
+
+  els.priorityInsightsList.innerHTML = "";
+  els.priorityInsightsEmpty.hidden = filtered.length > 0;
+
+  if (filtered.length === 0) {
+    if (els.priorityInsightsEmptyText) {
+      if (weekEntryCount === 0) {
+        els.priorityInsightsEmptyText.textContent =
+          "No saved reflections from the last 7 days yet. Write a reflection to turn your own insights into tasks for tomorrow.";
+      } else if (filter === "recurring") {
+        els.priorityInsightsEmptyText.textContent =
+          "No recurring challenge or blocker patterns detected yet this week (needs 2+ days matching the same category).";
+      } else {
+        els.priorityInsightsEmptyText.textContent = "No insights match this filter for the current week.";
+      }
+    }
+    if (els.priorityWriteReflectionBtn) {
+      els.priorityWriteReflectionBtn.hidden = weekEntryCount > 0;
+    }
+    return;
+  }
+
+  filtered.forEach((insight) => {
+    const existing = findMatchingPriority(insight.taskText, insight.source.key);
+    const card = document.createElement("article");
+    card.className = `priority-insight-item type-${insight.type}`;
+
+    const top = document.createElement("div");
+    top.className = "priority-insight-top";
+
+    const badges = document.createElement("div");
+    badges.className = "priority-insight-badges";
+
+    const typeBadge = document.createElement("span");
+    typeBadge.className = `priority-type-badge badge-${insight.type}`;
+    typeBadge.textContent = insight.badgeText;
+
+    const dateSpan = document.createElement("span");
+    dateSpan.className = "priority-insight-date";
+    dateSpan.textContent = insight.dateLabel;
+
+    badges.append(typeBadge, dateSpan);
+    top.appendChild(badges);
+
+    const excerpt = document.createElement("p");
+    excerpt.className = "priority-insight-text";
+    appendHighlightedText(excerpt, insight.excerpt, insight.highlightRules);
+
+    const taskPreview = document.createElement("p");
+    taskPreview.className = "priority-task-preview";
+    const previewLabel = document.createElement("span");
+    previewLabel.textContent = "Task: ";
+    const previewVal = document.createElement("strong");
+    previewVal.textContent = insight.taskText;
+    taskPreview.append(previewLabel, previewVal);
+
+    const actions = document.createElement("div");
+    actions.className = "priority-insight-actions";
+
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.className = `btn btn-sm ${existing ? "btn-subtle" : "btn-primary"} priority-convert-btn`;
+    addBtn.textContent = existing ? "Added ✓" : "+ Add as task";
+    addBtn.disabled = Boolean(existing);
+    addBtn.addEventListener("click", () => {
+      const res = addPriority(insight.taskText, insight.source);
+      if (res.added) {
+        showPriorityNotice(`Added task from ${insight.source.label}.`);
+      } else if (res.reason === "duplicate") {
+        showPriorityNotice("That task is already in Tomorrow's Priorities.", "info");
+      }
+    });
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "btn btn-subtle btn-sm priority-edit-task-btn";
+    editBtn.textContent = "Edit first";
+    editBtn.addEventListener("click", () => {
+      state.priorityDraftSource = insight.source;
+      els.priorityInput.value = insight.taskText;
+      if (els.priorityDraftHint && els.priorityDraftHintText) {
+        els.priorityDraftHintText.textContent = `Drafting task from ${insight.source.label} — edit above and click Add priority.`;
+        els.priorityDraftHint.hidden = false;
+      }
+      els.priorityInput.focus();
+      els.priorityInput.select();
+    });
+
+    actions.append(addBtn, editBtn);
+    if (insight.date && state.reflections[insight.date]) {
+      const openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.className = "weekly-inline-btn";
+      openBtn.textContent = "View entry";
+      openBtn.addEventListener("click", () => openDiaryEntry(insight.date));
+      actions.appendChild(openBtn);
+    }
+
+    card.append(top, excerpt, taskPreview, actions);
+    els.priorityInsightsList.appendChild(card);
+  });
 }
 
 function renderPriorities() {
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   const tomorrowKey = toDateKey(tomorrow);
-  els.priorityDateLabel.textContent = `For ${formatDisplayDate(tomorrowKey)} — choose a few gentle intentions.`;
+  els.priorityDateLabel.textContent = `For ${formatDisplayDate(tomorrowKey)} — choose a few gentle intentions or convert insights from your reflections.`;
 
   els.priorityList.innerHTML = "";
   els.priorityEmpty.hidden = state.priorities.length > 0;
@@ -3141,9 +3505,30 @@ function renderPriorities() {
       renderPriorities();
     });
 
+    const content = document.createElement("div");
+    content.className = "priority-content";
+
     const text = document.createElement("span");
     text.className = "priority-text";
     text.textContent = item.text;
+    content.appendChild(text);
+
+    if (item.source && item.source.label) {
+      if (item.source.date && state.reflections[item.source.date]) {
+        const srcBtn = document.createElement("button");
+        srcBtn.type = "button";
+        srcBtn.className = `priority-source-badge badge-${item.source.type || "insight"}`;
+        srcBtn.textContent = `From ${item.source.label}`;
+        srcBtn.title = "Open source reflection in My Diary";
+        srcBtn.addEventListener("click", () => openDiaryEntry(item.source.date));
+        content.appendChild(srcBtn);
+      } else {
+        const srcSpan = document.createElement("span");
+        srcSpan.className = `priority-source-badge badge-${item.source.type || "insight"}`;
+        srcSpan.textContent = `From ${item.source.label}`;
+        content.appendChild(srcSpan);
+      }
+    }
 
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
@@ -3157,7 +3542,7 @@ function renderPriorities() {
       renderPriorities();
     });
 
-    li.append(checkbox, text, removeBtn);
+    li.append(checkbox, content, removeBtn);
     els.priorityList.appendChild(li);
   });
 
@@ -3165,6 +3550,7 @@ function renderPriorities() {
   const doneCount = state.priorities.filter((p) => p.done).length;
   els.prioritySummary.textContent = `${doneCount} of ${total} completed`;
   els.clearCompletedBtn.disabled = doneCount === 0;
+  renderPriorityInsights();
   renderDashboardOverview();
 }
 
@@ -3376,6 +3762,31 @@ function initEvents() {
     });
   }
 
+  // Reflection -> Tomorrow's Priorities shortcut
+  if (els.reflectionToPriorityBtn) {
+    els.reflectionToPriorityBtn.addEventListener("click", () => {
+      const noteText = (els.promptNote.value || "").trim();
+      if (!noteText) {
+        setReflectionStatus("Write an answer to “What can I improve tomorrow?” first.", "error");
+        els.promptNote.focus();
+        return;
+      }
+      const date = els.reflectionDate.value || getTodayKey();
+      const source = {
+        type: "improvement",
+        date,
+        label: `${formatDisplayDate(date, { month: "short", day: "numeric" })} · Improvement`,
+        key: `${date}::note`
+      };
+      const result = addPriority(noteText, source);
+      if (result.added) {
+        setReflectionStatus("Added to Tomorrow's Priorities.");
+      } else if (result.reason === "duplicate") {
+        setReflectionStatus("Already added to Tomorrow's Priorities.", "warning");
+      }
+    });
+  }
+
   // Priorities events
   els.priorityForm.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -3383,9 +3794,32 @@ function initEvents() {
       els.priorityInput.focus();
       return;
     }
-    addPriority(els.priorityInput.value);
-    els.priorityInput.value = "";
+    const source = state.priorityDraftSource;
+    const result = addPriority(els.priorityInput.value, source);
+    if (result.added) {
+      els.priorityInput.value = "";
+      clearPriorityDraftSource();
+      showPriorityNotice(source ? `Added task from ${source.label}.` : "Added priority for tomorrow.");
+    } else if (result.reason === "duplicate") {
+      showPriorityNotice("That priority is already on your list.", "info");
+    }
     els.priorityInput.focus();
+  });
+  if (els.priorityDraftCancelBtn) {
+    els.priorityDraftCancelBtn.addEventListener("click", () => {
+      els.priorityInput.value = "";
+      clearPriorityDraftSource();
+      els.priorityInput.focus();
+    });
+  }
+  if (els.priorityWriteReflectionBtn) {
+    els.priorityWriteReflectionBtn.addEventListener("click", () => switchView("reflection"));
+  }
+  document.querySelectorAll("[data-insight-filter]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      state.priorityInsightFilter = chip.dataset.insightFilter || "all";
+      renderPriorityInsights();
+    });
   });
 
   // Dashboard overview events
