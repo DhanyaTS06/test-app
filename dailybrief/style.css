@@ -4681,6 +4681,53 @@ button.priority-source-badge:hover {
   font-weight: 700;
 }
 
+.dash-task-fill {
+  background: linear-gradient(90deg, #0d9488 0%, #38bdf8 100%);
+}
+
+[data-theme="dark"] .dash-task-fill {
+  background: linear-gradient(90deg, #5eead4 0%, #7dd3fc 100%);
+}
+
+.dash-inline-insight-btn {
+  align-self: flex-start;
+  margin-top: -2px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 119, 6, 0.28);
+  background: rgba(217, 119, 6, 0.09);
+  color: #92400e;
+  font-size: 0.76rem;
+  font-weight: 700;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.dash-inline-insight-btn:hover {
+  background: rgba(217, 119, 6, 0.16);
+}
+
+.dash-inline-insight-btn.has-blocker {
+  border-color: rgba(220, 38, 38, 0.3);
+  background: rgba(220, 38, 38, 0.09);
+  color: #991b1b;
+}
+
+.dash-inline-insight-btn.has-blocker:hover {
+  background: rgba(220, 38, 38, 0.16);
+}
+
+[data-theme="dark"] .dash-inline-insight-btn {
+  border-color: rgba(251, 191, 36, 0.3);
+  background: rgba(251, 191, 36, 0.14);
+  color: #fde68a;
+}
+
+[data-theme="dark"] .dash-inline-insight-btn.has-blocker {
+  border-color: rgba(248, 113, 113, 0.32);
+  background: rgba(248, 113, 113, 0.15);
+  color: #fecaca;
+}
+
 .dash-mood-badge {
   padding: 2px 9px;
   font-size: 0.73rem;

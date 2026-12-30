@@ -398,8 +398,14 @@ const els = {
   dashCompletedTotal: document.getElementById("dashCompletedTotal"),
   dashCompletedCaption: document.getElementById("dashCompletedCaption"),
   dashCompletedWeekText: document.getElementById("dashCompletedWeekText"),
+  dashPatternsBtn: document.getElementById("dashPatternsBtn"),
   dashStatDiaryBtn: document.getElementById("dashStatDiaryBtn"),
+  dashTaskStatus: document.getElementById("dashTaskStatus"),
+  dashTaskPercent: document.getElementById("dashTaskPercent"),
+  dashTaskBar: document.getElementById("dashTaskBar"),
+  dashTaskFill: document.getElementById("dashTaskFill"),
   dashUpcomingCount: document.getElementById("dashUpcomingCount"),
+  dashUpcomingCaption: document.getElementById("dashUpcomingCaption"),
   dashPrioritySummaryText: document.getElementById("dashPrioritySummaryText"),
   dashStatPrioritiesBtn: document.getElementById("dashStatPrioritiesBtn"),
   dashCompletedBadge: document.getElementById("dashCompletedBadge"),
@@ -1633,7 +1639,7 @@ function deleteReflectionEntry(dateKey) {
   state.expandedDiary.delete(dateKey);
   renderDiary();
   renderWeeklySummary();
-  renderDashboardOverview();
+  renderPriorities();
   if (els.reflectionDate.value === dateKey) {
     loadReflectionForDate(dateKey);
     setReflectionStatus(
@@ -3033,30 +3039,84 @@ function renderDashboardOverview() {
 
   els.dashContinueBtn.textContent = todayEntry ? "Open today's reflection →" : "Start today's reflection →";
 
-  // Weekly activity
-  const weekKeys = getLast7DateKeys();
-  const weekCount = weekKeys.filter((key) => state.reflections[key]).length;
+  // Weekly activity (actual completed reflections from saved data)
+  const weekKeys = getLast7DateKeys(0);
+  const weekEntries = weekKeys.map((key) => state.reflections[key]).filter(Boolean);
+  const weekCompletedCount = weekEntries.filter(isCompletedReflection).length;
+  const weekPartialCount = weekEntries.length - weekCompletedCount;
   const streak = computeStreak();
-  els.dashWeekProgressText.textContent = `${weekCount} of the last 7 days reflected${streak > 1 ? ` · ${streak}-day streak` : ""}`;
+  els.dashWeekProgressText.textContent = `${weekCompletedCount} of the last 7 days completed${weekPartialCount > 0 ? ` (${weekPartialCount} partial)` : ""}${streak > 1 ? ` · ${streak}-day streak` : ""}`;
 
-  // Completed reflections summary
+  // Completed reflections summary (actual saved data)
   const allEntries = getSortedReflections();
-  els.dashCompletedTotal.textContent = String(allEntries.length);
-  els.dashCompletedCaption.textContent = allEntries.length === 1 ? "reflection saved" : "reflections saved";
-  els.dashCompletedWeekText.textContent = `${weekCount} in the last 7 days`;
-  els.dashCompletedBadge.textContent = String(allEntries.length);
+  const completedReflections = allEntries.filter(isCompletedReflection);
+  const partialReflections = allEntries.length - completedReflections.length;
+  els.dashCompletedTotal.textContent = String(completedReflections.length);
+  els.dashCompletedCaption.textContent =
+    completedReflections.length === 1 ? "reflection completed" : "reflections completed";
+  els.dashCompletedWeekText.textContent =
+    `${weekCompletedCount} in the last 7 days${partialReflections > 0 ? ` · ${partialReflections} partial` : ""}`;
+  els.dashCompletedBadge.textContent = String(completedReflections.length);
 
-  // Upcoming priorities summary
+  // Connect live weekly recurring challenge/blocker analysis to Dashboard
+  if (els.dashPatternsBtn) {
+    const analysis = analyzeWeeklyChallengesAndBlockers(weekEntries);
+    const recCount = analysis.recurring.length;
+    if (recCount > 0) {
+      els.dashPatternsBtn.hidden = false;
+      els.dashPatternsBtn.classList.toggle("has-blocker", analysis.blockerDayCount > 0);
+      els.dashPatternsBtn.textContent =
+        `${recCount} recurring ${recCount === 1 ? "pattern" : "patterns"}${analysis.blockerDayCount > 0 ? " (blockers)" : ""} this week →`;
+    } else {
+      els.dashPatternsBtn.hidden = true;
+    }
+  }
+
+  // Task completion & upcoming priorities summary (actual saved data)
+  const totalTasks = state.priorities.length;
   const pending = state.priorities.filter((p) => !p.done);
-  const doneCount = state.priorities.length - pending.length;
+  const doneCount = totalTasks - pending.length;
+  const taskPercent = totalTasks > 0 ? Math.round((doneCount / totalTasks) * 100) : 0;
+
+  if (els.dashTaskPercent) els.dashTaskPercent.textContent = `${taskPercent}%`;
+  if (els.dashTaskFill) els.dashTaskFill.style.width = `${taskPercent}%`;
+  if (els.dashTaskBar) els.dashTaskBar.setAttribute("aria-valuenow", String(taskPercent));
+
+  if (els.dashTaskStatus) {
+    els.dashTaskStatus.classList.remove("is-done", "is-progress");
+    if (totalTasks === 0) {
+      els.dashTaskStatus.textContent = "No tasks";
+    } else if (doneCount === totalTasks) {
+      els.dashTaskStatus.textContent = "All done ✓";
+      els.dashTaskStatus.classList.add("is-done");
+    } else if (doneCount > 0) {
+      els.dashTaskStatus.textContent = "In progress";
+      els.dashTaskStatus.classList.add("is-progress");
+    } else {
+      els.dashTaskStatus.textContent = "Pending";
+    }
+  }
+
   els.dashUpcomingCount.textContent = String(pending.length);
+  if (els.dashUpcomingCaption) {
+    els.dashUpcomingCaption.innerHTML = "";
+    const countSpan = document.createElement("span");
+    countSpan.id = "dashUpcomingCount";
+    countSpan.textContent = String(pending.length);
+    els.dashUpcomingCount = countSpan;
+    els.dashUpcomingCaption.append(
+      countSpan,
+      document.createTextNode(pending.length === 1 ? " task left" : " tasks left")
+    );
+  }
   els.dashUpcomingBadge.textContent = String(pending.length);
-  els.dashPrioritySummaryText.textContent = doneCount > 0
-    ? `${doneCount} ${doneCount === 1 ? "priority" : "priorities"} already completed`
-    : "Ready for a fresh start tomorrow";
+  els.dashPrioritySummaryText.textContent =
+    totalTasks > 0
+      ? `${doneCount} of ${totalTasks} ${totalTasks === 1 ? "task" : "tasks"} completed`
+      : "No tasks added yet — ready for tomorrow";
 
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  els.dashPrioritiesForDate.textContent = `Planned for ${formatDisplayDate(toDateKey(tomorrow), { weekday: "long", month: "short", day: "numeric" })}`;
+  els.dashPrioritiesForDate.textContent = `Planned for ${formatDisplayDate(toDateKey(tomorrow), { weekday: "long", month: "short", day: "numeric" })} · ${doneCount}/${totalTasks} done`;
 
   // Completed reflections list (most recent 4)
   els.dashCompletedList.innerHTML = "";
@@ -3167,9 +3227,30 @@ function renderDashboardOverview() {
       togglePriorityDone(item.id, checkbox.checked);
     });
 
+    const content = document.createElement("div");
+    content.className = "priority-content";
+
     const text = document.createElement("span");
     text.className = "priority-text";
     text.textContent = item.text;
+    content.appendChild(text);
+
+    if (item.source && item.source.label) {
+      if (item.source.date && state.reflections[item.source.date]) {
+        const srcBtn = document.createElement("button");
+        srcBtn.type = "button";
+        srcBtn.className = `priority-source-badge badge-${item.source.type || "insight"}`;
+        srcBtn.textContent = `From ${item.source.label}`;
+        srcBtn.title = "Open source reflection in My Diary";
+        srcBtn.addEventListener("click", () => openDiaryEntry(item.source.date));
+        content.appendChild(srcBtn);
+      } else {
+        const srcSpan = document.createElement("span");
+        srcSpan.className = `priority-source-badge badge-${item.source.type || "insight"}`;
+        srcSpan.textContent = `From ${item.source.label}`;
+        content.appendChild(srcSpan);
+      }
+    }
 
     const actions = document.createElement("div");
     actions.className = "priority-item-actions";
@@ -3200,12 +3281,12 @@ function renderDashboardOverview() {
     });
 
     actions.append(editBtn, removeBtn);
-    li.append(checkbox, text, actions);
+    li.append(checkbox, content, actions);
     els.dashPrioritiesList.appendChild(li);
   });
 
   els.dashPrioritiesFootNote.hidden = doneCount === 0;
-  els.dashPrioritiesFootNote.textContent = `${doneCount} completed ${doneCount === 1 ? "task is" : "tasks are"} saved under Manage.`;
+  els.dashPrioritiesFootNote.textContent = `${doneCount} of ${totalTasks} ${totalTasks === 1 ? "task" : "tasks"} completed — manage all under Manage.`;
 }
 
 /* ---------- Tomorrow's Priorities ---------- */
@@ -4083,6 +4164,34 @@ function initEvents() {
 
   els.dashStatPrioritiesBtn.addEventListener("click", () => switchView("priorities"));
   els.dashManagePrioritiesBtn.addEventListener("click", () => switchView("priorities"));
+  if (els.dashPatternsBtn) {
+    els.dashPatternsBtn.addEventListener("click", () => {
+      state.weeklyOffset = 0;
+      state.weeklySelectedCategory = "";
+      switchView("weekly");
+    });
+  }
+
+  // Keep Dashboard, Weekly Summary, Diary, and Priorities synced across browser tabs
+  window.addEventListener("storage", (event) => {
+    if (!event.key) return;
+    if (event.key === REFLECTIONS_KEY) {
+      state.reflections = loadStoredReflections();
+      renderDiary();
+      renderWeeklySummary();
+      renderPriorities();
+    } else if (event.key === PRIORITIES_KEY) {
+      state.priorities = loadPriorities();
+      renderPriorities();
+      renderWeeklySummary();
+    } else if (event.key === SAVED_KEY || event.key === READ_KEY) {
+      state.savedIds = loadStoredIds(SAVED_KEY);
+      state.readIds = loadStoredIds(READ_KEY);
+      refreshAll();
+    } else if (event.key === THEME_KEY) {
+      applyTheme(event.newValue || "light");
+    }
+  });
 
   els.dashPriorityForm.addEventListener("submit", (event) => {
     event.preventDefault();

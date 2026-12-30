@@ -187,22 +187,26 @@
             </div>
             <div class="dash-big-row">
               <strong class="dash-big-value" id="dashCompletedTotal">0</strong>
-              <span class="dash-big-caption" id="dashCompletedCaption">reflections saved</span>
+              <span class="dash-big-caption" id="dashCompletedCaption">reflections completed</span>
             </div>
             <p class="dash-sub-note" id="dashCompletedWeekText">0 in the last 7 days</p>
+            <button type="button" class="dash-inline-insight-btn" id="dashPatternsBtn" hidden>0 recurring patterns this week →</button>
             <button type="button" class="text-btn dash-card-link" id="dashStatDiaryBtn">Open My Diary →</button>
           </article>
 
           <article class="view-card dash-stat-card" aria-labelledby="dashUpcomingHeading">
             <div class="dash-card-head">
-              <h2 id="dashUpcomingHeading">Upcoming priorities</h2>
-              <span class="dash-stat-icon dash-icon-sky" aria-hidden="true">☾</span>
+              <h2 id="dashUpcomingHeading">Tomorrow's tasks</h2>
+              <span class="status-pill" id="dashTaskStatus">No tasks</span>
             </div>
             <div class="dash-big-row">
-              <strong class="dash-big-value" id="dashUpcomingCount">0</strong>
-              <span class="dash-big-caption">left for tomorrow</span>
+              <strong class="dash-big-value" id="dashTaskPercent">0%</strong>
+              <span class="dash-big-caption" id="dashUpcomingCaption"><span id="dashUpcomingCount">0</span> left to do</span>
             </div>
-            <p class="dash-sub-note" id="dashPrioritySummaryText">Ready for a fresh start tomorrow</p>
+            <div class="progress-track" role="progressbar" id="dashTaskBar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Task completion progress">
+              <div class="progress-fill dash-task-fill" id="dashTaskFill"></div>
+            </div>
+            <p class="dash-sub-note" id="dashPrioritySummaryText">0 of 0 tasks completed</p>
             <button type="button" class="text-btn dash-card-link" id="dashStatPrioritiesBtn">Plan tomorrow →</button>
           </article>
         </div>
