@@ -1651,7 +1651,7 @@ function deleteReflectionEntry(dateKey) {
 }
 
 function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function getDiaryQueryTokens(query) {
@@ -2305,10 +2305,6 @@ const CHALLENGE_SOURCE_FIELDS = [
   { key: "challenges", label: "What did not go well?" },
   { key: "note", label: "Tomorrow's improvement" }
 ];
-
-function escapeRegExp(str) {
-  return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 function findMatchedKeywords(text, keywords) {
   const source = String(text || "");
@@ -3924,17 +3920,6 @@ function initEvents() {
     });
   }
 
-  window.addEventListener("storage", (event) => {
-    if (event.key !== REFLECTIONS_KEY && event.key !== null) return;
-    state.reflections = loadStoredReflections();
-    renderDiary();
-    renderWeeklySummary();
-    renderDashboardOverview();
-    if (!els.reflectionDate.value || els.reflectionDate.value === reflectionFormDate) {
-      syncReflectionEditModeUI();
-    }
-  });
-
   els.backToTop.addEventListener("click", (event) => {
     event.preventDefault();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -4174,22 +4159,29 @@ function initEvents() {
 
   // Keep Dashboard, Weekly Summary, Diary, and Priorities synced across browser tabs
   window.addEventListener("storage", (event) => {
-    if (!event.key) return;
-    if (event.key === REFLECTIONS_KEY) {
+    const key = event.key;
+    if (key === null || key === REFLECTIONS_KEY) {
       state.reflections = loadStoredReflections();
       renderDiary();
       renderWeeklySummary();
       renderPriorities();
-    } else if (event.key === PRIORITIES_KEY) {
+      if (!els.reflectionDate.value || els.reflectionDate.value === reflectionFormDate) {
+        syncReflectionEditModeUI();
+      }
+    }
+    if (key === null || key === PRIORITIES_KEY) {
       state.priorities = loadPriorities();
       renderPriorities();
       renderWeeklySummary();
-    } else if (event.key === SAVED_KEY || event.key === READ_KEY) {
+    }
+    if (key === null || key === SAVED_KEY || key === READ_KEY) {
       state.savedIds = loadStoredIds(SAVED_KEY);
       state.readIds = loadStoredIds(READ_KEY);
       refreshAll();
-    } else if (event.key === THEME_KEY) {
-      applyTheme(event.newValue || "light");
+    }
+    if (key === null || key === THEME_KEY) {
+      const nextTheme = key === null ? "light" : (event.newValue || "light");
+      applyTheme(nextTheme);
     }
   });
 
