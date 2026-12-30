@@ -695,11 +695,20 @@
 
               <div class="diary-notice priority-notice" id="priorityNotice" role="status" aria-live="polite" hidden></div>
 
+              <div class="priority-status-filters" id="priorityStatusFilters" role="group" aria-label="Filter priorities by status">
+                <button type="button" class="diary-chip" data-priority-filter="all" aria-pressed="true" id="priorityFilterAll">All (0)</button>
+                <button type="button" class="diary-chip" data-priority-filter="active" aria-pressed="false" id="priorityFilterActive">Active (0)</button>
+                <button type="button" class="diary-chip" data-priority-filter="completed" aria-pressed="false" id="priorityFilterCompleted">Completed (0)</button>
+              </div>
+
               <ul class="priority-list" id="priorityList"></ul>
               <p class="side-empty priority-empty" id="priorityEmpty">No priorities yet. Add one small thing you'd love to get done tomorrow, or convert an insight from your saved reflections below.</p>
 
               <div class="priority-footer">
-                <span class="priority-summary" id="prioritySummary">0 of 0 completed</span>
+                <div class="priority-footer-meta">
+                  <span class="priority-summary" id="prioritySummary">0 of 0 completed</span>
+                  <span class="priority-storage-note">Saved automatically in localStorage</span>
+                </div>
                 <button type="button" class="text-btn" id="clearCompletedBtn">Clear completed</button>
               </div>
             </div>

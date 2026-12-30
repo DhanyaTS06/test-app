@@ -191,6 +191,12 @@ function loadPriorities() {
           text: item.text,
           done: Boolean(item.done)
         };
+        if (typeof item.createdAt === "string" && item.createdAt) {
+          clean.createdAt = item.createdAt;
+        }
+        if (typeof item.updatedAt === "string" && item.updatedAt) {
+          clean.updatedAt = item.updatedAt;
+        }
         if (item.source && typeof item.source === "object" && typeof item.source.label === "string") {
           clean.source = {
             type: typeof item.source.type === "string" ? item.source.type : "insight",
@@ -329,6 +335,9 @@ const state = {
   weeklyOffset: 0,
   weeklySelectedCategory: "",
   priorityInsightFilter: "all",
+  priorityStatusFilter: "all",
+  editingPriorityId: "",
+  dashEditingPriorityId: "",
   priorityDraftSource: null,
   expandedDiary: new Set(),
   priorities: loadPriorities()
@@ -494,6 +503,9 @@ const els = {
   priorityList: document.getElementById("priorityList"),
   priorityEmpty: document.getElementById("priorityEmpty"),
   prioritySummary: document.getElementById("prioritySummary"),
+  priorityFilterAll: document.getElementById("priorityFilterAll"),
+  priorityFilterActive: document.getElementById("priorityFilterActive"),
+  priorityFilterCompleted: document.getElementById("priorityFilterCompleted"),
   clearCompletedBtn: document.getElementById("clearCompletedBtn"),
   priorityInsightsSub: document.getElementById("priorityInsightsSub"),
   priorityInsightsCount: document.getElementById("priorityInsightsCount"),
@@ -540,6 +552,8 @@ function viewFromHash() {
 function switchView(view, { updateHash = true, scroll = true } = {}) {
   if (!Object.prototype.hasOwnProperty.call(VIEW_SLUGS, view)) view = "dashboard";
   if (view !== "diary") state.pendingDeleteDate = "";
+  if (view !== "priorities") state.editingPriorityId = "";
+  if (view !== "dashboard") state.dashEditingPriorityId = "";
   state.view = view;
 
   document.querySelectorAll("[data-view-section]").forEach((section) => {
@@ -3104,6 +3118,12 @@ function renderDashboardOverview() {
   });
 
   // Upcoming priorities list
+  if (
+    state.dashEditingPriorityId &&
+    !pending.some((item) => item.id === state.dashEditingPriorityId)
+  ) {
+    state.dashEditingPriorityId = "";
+  }
   els.dashPrioritiesList.innerHTML = "";
   els.dashPrioritiesEmpty.hidden = pending.length > 0;
   if (pending.length === 0) {
@@ -3113,8 +3133,30 @@ function renderDashboardOverview() {
   }
 
   pending.forEach((item) => {
+    const isEditing = state.dashEditingPriorityId === item.id;
     const li = document.createElement("li");
-    li.className = "priority-item dash-priority-item";
+    li.className = "priority-item dash-priority-item" + (isEditing ? " is-editing" : "");
+
+    if (isEditing) {
+      li.appendChild(
+        createPriorityEditForm(item, {
+          onSave: (nextText) => {
+            const res = updatePriorityText(item.id, nextText);
+            if (res.updated) {
+              state.dashEditingPriorityId = "";
+              renderPriorities();
+            }
+            return res;
+          },
+          onCancel: () => {
+            state.dashEditingPriorityId = "";
+            renderDashboardOverview();
+          }
+        })
+      );
+      els.dashPrioritiesList.appendChild(li);
+      return;
+    }
 
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
@@ -3122,16 +3164,30 @@ function renderDashboardOverview() {
     checkbox.checked = false;
     checkbox.setAttribute("aria-label", `Mark "${item.text}" as done`);
     checkbox.addEventListener("change", () => {
-      if (checkbox.checked) {
-        item.done = true;
-        savePriorities();
-        renderPriorities();
-      }
+      togglePriorityDone(item.id, checkbox.checked);
     });
 
     const text = document.createElement("span");
     text.className = "priority-text";
     text.textContent = item.text;
+
+    const actions = document.createElement("div");
+    actions.className = "priority-item-actions";
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "weekly-inline-btn priority-edit-btn";
+    editBtn.textContent = "Edit";
+    editBtn.setAttribute("aria-label", `Edit priority "${item.text}"`);
+    editBtn.addEventListener("click", () => {
+      state.dashEditingPriorityId = item.id;
+      renderDashboardOverview();
+      const input = els.dashPrioritiesList.querySelector(".priority-edit-input");
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    });
 
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
@@ -3140,12 +3196,11 @@ function renderDashboardOverview() {
     removeBtn.setAttribute("aria-label", `Delete priority "${item.text}"`);
     removeBtn.title = "Delete";
     removeBtn.addEventListener("click", () => {
-      state.priorities = state.priorities.filter((p) => p.id !== item.id);
-      savePriorities();
-      renderPriorities();
+      deletePriority(item.id);
     });
 
-    li.append(checkbox, text, removeBtn);
+    actions.append(editBtn, removeBtn);
+    li.append(checkbox, text, actions);
     els.dashPrioritiesList.appendChild(li);
   });
 
@@ -3200,7 +3255,11 @@ function findMatchingPriority(taskText, sourceKey = "") {
 }
 
 function savePriorities() {
-  saveJson(PRIORITIES_KEY, state.priorities);
+  const ok = saveJson(PRIORITIES_KEY, state.priorities);
+  if (!ok) {
+    showPriorityNotice("Couldn't save tasks — browser localStorage is unavailable or full.", "error");
+  }
+  return ok;
 }
 
 function clearPriorityDraftSource() {
@@ -3218,10 +3277,13 @@ function addPriority(text, source = null) {
     return { added: false, reason: "duplicate" };
   }
 
+  const nowIso = new Date().toISOString();
   const item = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     text: trimmed,
-    done: false
+    done: false,
+    createdAt: nowIso,
+    updatedAt: nowIso
   };
   if (source && typeof source.label === "string" && source.label.trim()) {
     item.source = {
@@ -3237,6 +3299,119 @@ function addPriority(text, source = null) {
   renderPriorities();
   if (state.view === "weekly") renderWeeklySummary();
   return { added: true, item };
+}
+
+function updatePriorityText(id, nextText) {
+  const item = state.priorities.find((p) => p.id === id);
+  if (!item) return { updated: false, reason: "missing" };
+
+  const trimmed = truncateTaskText(nextText, 140);
+  if (!trimmed) return { updated: false, reason: "empty" };
+
+  const normNext = normalizeTaskText(trimmed);
+  const duplicate = state.priorities.some(
+    (p) => p.id !== id && normalizeTaskText(p.text) === normNext
+  );
+  if (duplicate) return { updated: false, reason: "duplicate" };
+
+  const changed = item.text !== trimmed;
+  item.text = trimmed;
+  item.updatedAt = new Date().toISOString();
+  const saved = savePriorities();
+  if (changed && saved) {
+    showPriorityNotice("Priority updated.");
+  }
+  return { updated: true, changed, item };
+}
+
+function togglePriorityDone(id, nextDone) {
+  const item = state.priorities.find((p) => p.id === id);
+  if (!item) return false;
+  item.done = Boolean(nextDone);
+  item.updatedAt = new Date().toISOString();
+  if (item.done && state.dashEditingPriorityId === id) {
+    state.dashEditingPriorityId = "";
+  }
+  savePriorities();
+  renderPriorities();
+  return true;
+}
+
+function deletePriority(id) {
+  const target = state.priorities.find((p) => p.id === id);
+  if (!target) return false;
+  state.priorities = state.priorities.filter((p) => p.id !== id);
+  if (state.editingPriorityId === id) state.editingPriorityId = "";
+  if (state.dashEditingPriorityId === id) state.dashEditingPriorityId = "";
+  const saved = savePriorities();
+  renderPriorities();
+  if (state.view === "weekly") renderWeeklySummary();
+  if (saved) {
+    showPriorityNotice(`Deleted "${truncateTaskText(target.text, 56)}".`, "info");
+  }
+  return true;
+}
+
+function createPriorityEditForm(item, { onSave, onCancel }) {
+  const form = document.createElement("form");
+  form.className = "priority-edit-form";
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "text-input priority-edit-input";
+  input.value = item.text;
+  input.maxLength = 140;
+  input.setAttribute("aria-label", `Edit priority "${item.text}"`);
+  input.autocomplete = "off";
+
+  const actions = document.createElement("div");
+  actions.className = "priority-edit-actions";
+
+  const saveBtn = document.createElement("button");
+  saveBtn.type = "submit";
+  saveBtn.className = "btn btn-primary btn-xs";
+  saveBtn.textContent = "Save";
+
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.className = "btn btn-subtle btn-xs";
+  cancelBtn.textContent = "Cancel";
+  cancelBtn.addEventListener("click", onCancel);
+
+  const errorEl = document.createElement("p");
+  errorEl.className = "priority-edit-error";
+  errorEl.hidden = true;
+
+  input.addEventListener("input", () => {
+    errorEl.hidden = true;
+    errorEl.textContent = "";
+  });
+
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onCancel();
+    }
+  });
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const res = onSave(input.value);
+    if (!res.updated) {
+      errorEl.hidden = false;
+      errorEl.textContent =
+        res.reason === "empty"
+          ? "Priority text cannot be empty."
+          : res.reason === "duplicate"
+            ? "Another priority already has that text."
+            : "Couldn't update this priority.";
+      input.focus();
+    }
+  });
+
+  actions.append(saveBtn, cancelBtn);
+  form.append(input, actions, errorEl);
+  return form;
 }
 
 function createConvertToTaskButton(taskText, source, { ariaLabel = "" } = {}) {
@@ -3487,12 +3662,74 @@ function renderPriorities() {
   const tomorrowKey = toDateKey(tomorrow);
   els.priorityDateLabel.textContent = `For ${formatDisplayDate(tomorrowKey)} — choose a few gentle intentions or convert insights from your reflections.`;
 
-  els.priorityList.innerHTML = "";
-  els.priorityEmpty.hidden = state.priorities.length > 0;
+  const total = state.priorities.length;
+  const doneCount = state.priorities.filter((p) => p.done).length;
+  const activeCount = total - doneCount;
 
-  state.priorities.forEach((item) => {
+  if (els.priorityFilterAll) els.priorityFilterAll.textContent = `All (${total})`;
+  if (els.priorityFilterActive) els.priorityFilterActive.textContent = `Active (${activeCount})`;
+  if (els.priorityFilterCompleted) els.priorityFilterCompleted.textContent = `Completed (${doneCount})`;
+
+  const statusFilter = state.priorityStatusFilter || "all";
+  document.querySelectorAll("[data-priority-filter]").forEach((chip) => {
+    chip.setAttribute("aria-pressed", String(chip.dataset.priorityFilter === statusFilter));
+  });
+
+  if (
+    state.editingPriorityId &&
+    !state.priorities.some((item) => item.id === state.editingPriorityId)
+  ) {
+    state.editingPriorityId = "";
+  }
+
+  const visiblePriorities = state.priorities.filter((item) => {
+    if (statusFilter === "active") return !item.done;
+    if (statusFilter === "completed") return item.done;
+    return true;
+  });
+
+  els.priorityList.innerHTML = "";
+  els.priorityEmpty.hidden = visiblePriorities.length > 0;
+  if (visiblePriorities.length === 0) {
+    if (total === 0) {
+      els.priorityEmpty.textContent =
+        "No priorities yet. Add one small thing you'd love to get done tomorrow, or convert an insight from your saved reflections below.";
+    } else if (statusFilter === "active") {
+      els.priorityEmpty.textContent = "All caught up — every priority is marked completed.";
+    } else if (statusFilter === "completed") {
+      els.priorityEmpty.textContent = "No completed priorities yet. Tick a checkbox once you finish a task.";
+    }
+  }
+
+  visiblePriorities.forEach((item) => {
+    const isEditing = state.editingPriorityId === item.id;
     const li = document.createElement("li");
-    li.className = "priority-item" + (item.done ? " is-done" : "");
+    li.className =
+      "priority-item" +
+      (item.done ? " is-done" : "") +
+      (isEditing ? " is-editing" : "");
+
+    if (isEditing) {
+      li.appendChild(
+        createPriorityEditForm(item, {
+          onSave: (nextText) => {
+            const res = updatePriorityText(item.id, nextText);
+            if (res.updated) {
+              state.editingPriorityId = "";
+              renderPriorities();
+              if (state.view === "weekly") renderWeeklySummary();
+            }
+            return res;
+          },
+          onCancel: () => {
+            state.editingPriorityId = "";
+            renderPriorities();
+          }
+        })
+      );
+      els.priorityList.appendChild(li);
+      return;
+    }
 
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
@@ -3500,9 +3737,7 @@ function renderPriorities() {
     checkbox.checked = item.done;
     checkbox.setAttribute("aria-label", `Mark "${item.text}" as ${item.done ? "not done" : "done"}`);
     checkbox.addEventListener("change", () => {
-      item.done = checkbox.checked;
-      savePriorities();
-      renderPriorities();
+      togglePriorityDone(item.id, checkbox.checked);
     });
 
     const content = document.createElement("div");
@@ -3530,6 +3765,24 @@ function renderPriorities() {
       }
     }
 
+    const actions = document.createElement("div");
+    actions.className = "priority-item-actions";
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "weekly-inline-btn priority-edit-btn";
+    editBtn.textContent = "Edit";
+    editBtn.setAttribute("aria-label", `Edit priority "${item.text}"`);
+    editBtn.addEventListener("click", () => {
+      state.editingPriorityId = item.id;
+      renderPriorities();
+      const input = els.priorityList.querySelector(".priority-edit-input");
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    });
+
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
     removeBtn.className = "saved-remove";
@@ -3537,17 +3790,14 @@ function renderPriorities() {
     removeBtn.setAttribute("aria-label", `Delete priority "${item.text}"`);
     removeBtn.title = "Delete";
     removeBtn.addEventListener("click", () => {
-      state.priorities = state.priorities.filter((p) => p.id !== item.id);
-      savePriorities();
-      renderPriorities();
+      deletePriority(item.id);
     });
 
-    li.append(checkbox, content, removeBtn);
+    actions.append(editBtn, removeBtn);
+    li.append(checkbox, content, actions);
     els.priorityList.appendChild(li);
   });
 
-  const total = state.priorities.length;
-  const doneCount = state.priorities.filter((p) => p.done).length;
   els.prioritySummary.textContent = `${doneCount} of ${total} completed`;
   els.clearCompletedBtn.disabled = doneCount === 0;
   renderPriorityInsights();
@@ -3845,10 +4095,30 @@ function initEvents() {
     els.dashPriorityInput.focus();
   });
 
+  document.querySelectorAll("[data-priority-filter]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      state.priorityStatusFilter = chip.dataset.priorityFilter || "all";
+      state.editingPriorityId = "";
+      renderPriorities();
+    });
+  });
+
   els.clearCompletedBtn.addEventListener("click", () => {
+    const removedCount = state.priorities.filter((p) => p.done).length;
+    if (removedCount === 0) return;
+    if (
+      state.editingPriorityId &&
+      state.priorities.some((p) => p.id === state.editingPriorityId && p.done)
+    ) {
+      state.editingPriorityId = "";
+    }
     state.priorities = state.priorities.filter((p) => !p.done);
-    savePriorities();
+    const saved = savePriorities();
     renderPriorities();
+    if (state.view === "weekly") renderWeeklySummary();
+    if (saved) {
+      showPriorityNotice(`Cleared ${removedCount} completed ${removedCount === 1 ? "priority" : "priorities"}.`, "info");
+    }
   });
 
   document.addEventListener("keydown", (event) => {

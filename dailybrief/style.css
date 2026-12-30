@@ -3958,6 +3958,78 @@ button.priority-source-badge:hover {
   margin-bottom: 16px;
 }
 
+.priority-status-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.priority-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.priority-edit-btn {
+  padding: 4px 10px;
+}
+
+.priority-item.is-editing {
+  display: block;
+  padding: 12px;
+  border-color: var(--accent-border);
+  background: var(--surface);
+}
+
+.priority-edit-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.priority-edit-input {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 8px 12px;
+  font-size: 0.92rem;
+}
+
+.priority-edit-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.priority-edit-error {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.priority-notice[data-tone="error"] {
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+
+.priority-footer-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.priority-storage-note {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
 .priority-notice[data-tone="info"] {
   background: var(--sky-soft);
   border-color: var(--sky-border);
@@ -4312,6 +4384,11 @@ button.priority-source-badge:hover {
 
   .priority-insight-actions .btn {
     flex: 1 1 auto;
+  }
+
+  .priority-edit-actions {
+    width: 100%;
+    justify-content: flex-end;
   }
 
   .priority-form .btn {
